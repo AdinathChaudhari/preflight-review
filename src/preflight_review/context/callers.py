@@ -98,7 +98,7 @@ def callees(symbol: Symbol, index: RepoIndex) -> list[Symbol]:
 
 def _snippet(repo_root: Path, path: str, line: int, context: int) -> str:
     try:
-        text = (repo_root / path).read_text(errors="replace")
+        text = (repo_root / path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
     lines = text.split("\n")
@@ -160,7 +160,7 @@ def tests_touching(symbols: list[Symbol], repo_root: Path) -> list[str]:
         if not is_test:
             continue
         try:
-            text = (Path(repo_root) / path).read_text(errors="replace")
+            text = (Path(repo_root) / path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         if rx.search(text):

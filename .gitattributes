@@ -1,0 +1,2 @@
+# Keep LF in the checkout on every platform: prompts, fixtures and expected outputs are compared byte for byte.
+* text=auto eol=lf

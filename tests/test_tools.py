@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -38,12 +39,14 @@ from preflight_review.tools.secret_files import classify, run_secret_files
 from tests.conftest import branch, commit, make_repo
 
 FIX = Path(__file__).parent / "fixtures" / "tools"
-ROOT = Path("/REPO")
+# The fixtures name "/REPO/..." paths. On Windows "/REPO" has no drive, so it is not absolute;
+# give it the current drive there and rewrite the fixtures to match. A no-op on POSIX.
+ROOT = Path(os.path.abspath("/REPO"))
 FAKE_SECRET = "FAKE-SECRET-VALUE-9f8e7d6c5b4a"
 
 
 def _text(name: str) -> str:
-    return (FIX / name).read_text()
+    return (FIX / name).read_text(encoding="utf-8").replace("/REPO/", ROOT.as_posix() + "/")
 
 
 def _scope(tmp_path, base_files, new_files):
@@ -76,7 +79,7 @@ def test_parse_ruff_fields():
 
 def test_parse_ruff_evidence_reads_disk(tmp_path):
     (tmp_path / "app").mkdir()
-    (tmp_path / "app" / "x.py").write_text("import os\n\nq = 'select ' + x\n")
+    (tmp_path / "app" / "x.py").write_text("import os\n\nq = 'select ' + x\n", encoding="utf-8")
     raw = json.loads(_text("ruff_output.json"))[:1]
     raw[0]["filename"] = str(tmp_path / "app" / "x.py")
     fs = parse_ruff(json.dumps(raw), tmp_path)
@@ -131,7 +134,7 @@ def test_parse_astgrep_zero_based_lines_and_severity():
 
 
 def test_parse_osv_new_vulns_and_base_subtraction(tmp_path):
-    (tmp_path / "uv.lock").write_text('version = 1\n[[package]]\nname = "requests"\n')
+    (tmp_path / "uv.lock").write_text('version = 1\n[[package]]\nname = "requests"\n', encoding="utf-8")
     fs = parse_osv(_text("osv_output.json"), tmp_path, "uv.lock")
     assert len(fs) == 3
     assert all(f.severity == Severity.major and f.category == Category.dependency for f in fs)
@@ -155,7 +158,7 @@ def test_missing_binaries_degrade(tmp_path, monkeypatch):
         {"a.py": "x = 1\ny = 2\n", "uv.lock": "a\nb\n"},
     )
     (repo / ".preflight" / "ast-rules").mkdir(parents=True)
-    (repo / ".preflight" / "ast-rules" / "r.yml").write_text("id: r\n")
+    (repo / ".preflight" / "ast-rules" / "r.yml").write_text("id: r\n", encoding="utf-8")
     monkeypatch.setattr("preflight_review.tools.base.which", lambda name: None)
     findings, statuses = run_tools(scope, Config())
     assert findings == []
@@ -323,7 +326,7 @@ def test_live_gitleaks_repo_config_allowlists_redacted_fixture_only(tmp_path):
         "MIIEowIBAAKCAQEA0Z3VS5JJcds3xfn" + c * 33 for c in ("ygWyF8Pb", "aNDu6Op8", "kNGlHRY0")
     )
     real = f'KEY = """{header}\n{body}\n-----END RSA {"PRIVATE KEY"}-----"""\n'
-    config = (Path(__file__).parents[1] / ".gitleaks.toml").read_text()
+    config = (Path(__file__).parents[1] / ".gitleaks.toml").read_text(encoding="utf-8")
     repo, scope = _scope(
         tmp_path,
         {"app.py": "x = 1\n", ".gitleaks.toml": config},
@@ -402,19 +405,19 @@ def test_secret_file_classify(path, kind):
 
 
 def test_secret_file_service_account_by_content(tmp_path):
-    (tmp_path / "gcp.json").write_text(json.dumps({"type": "service_account", "project_id": "p"}))
-    (tmp_path / "data.json").write_text(json.dumps({"type": "user"}))
+    (tmp_path / "gcp.json").write_text(json.dumps({"type": "service_account", "project_id": "p"}), encoding="utf-8")
+    (tmp_path / "data.json").write_text(json.dumps({"type": "user"}), encoding="utf-8")
     assert classify("gcp.json", tmp_path) == "service-account key file"
     assert classify("data.json", tmp_path) is None
 
 
 def test_secret_file_pem_flagged_only_with_private_key(tmp_path):
-    (tmp_path / "ca.pem").write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
-    (tmp_path / "key.pem").write_text("-----BEGIN RSA PRIVATE KEY-----\nREDACTED\n")
+    (tmp_path / "ca.pem").write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", encoding="utf-8")
+    (tmp_path / "key.pem").write_text("-----BEGIN RSA PRIVATE KEY-----\nREDACTED\n", encoding="utf-8")
     (tmp_path / "bundle.pem").write_text(
         "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
         "-----BEGIN PRIVATE KEY-----\nREDACTED\n"
-    )
+    , encoding="utf-8")
     assert classify("ca.pem", tmp_path) is None
     assert classify("key.pem", tmp_path) == "private key"
     assert classify("bundle.pem", tmp_path) == "private key"
@@ -422,11 +425,11 @@ def test_secret_file_pem_flagged_only_with_private_key(tmp_path):
 
 
 def test_secret_file_key_ext_pgp_and_late_key(tmp_path):
-    (tmp_path / "server.key").write_text("-----BEGIN RSA PRIVATE KEY-----\nREDACTED\n")
-    (tmp_path / "pub.key").write_text("-----BEGIN PUBLIC KEY-----\nMIIB\n")
-    (tmp_path / "gpg.pem").write_text("-----BEGIN PGP PRIVATE KEY BLOCK-----\nREDACTED\n")
+    (tmp_path / "server.key").write_text("-----BEGIN RSA PRIVATE KEY-----\nREDACTED\n", encoding="utf-8")
+    (tmp_path / "pub.key").write_text("-----BEGIN PUBLIC KEY-----\nMIIB\n", encoding="utf-8")
+    (tmp_path / "gpg.pem").write_text("-----BEGIN PGP PRIVATE KEY BLOCK-----\nREDACTED\n", encoding="utf-8")
     chain = "-----BEGIN CERTIFICATE-----\n" + "A" * 64 + "\n-----END CERTIFICATE-----\n"
-    (tmp_path / "late.pem").write_text(chain * 2000 + "-----BEGIN PRIVATE KEY-----\nX\n")
+    (tmp_path / "late.pem").write_text(chain * 2000 + "-----BEGIN PRIVATE KEY-----\nX\n", encoding="utf-8")
     assert (tmp_path / "late.pem").stat().st_size > 64_000
     assert classify("deploy/tls/server.key") == "private key"
     assert classify("server.key", tmp_path) == "private key"
@@ -437,8 +440,8 @@ def test_secret_file_key_ext_pgp_and_late_key(tmp_path):
 
 def test_secret_file_service_account_template_and_content(tmp_path):
     sa = json.dumps({"type": "service_account", "private_key": "REDACTED"})
-    (tmp_path / "service-account.json").write_text(sa)
-    (tmp_path / "service_account_schema.json").write_text(json.dumps({"type": "object"}))
+    (tmp_path / "service-account.json").write_text(sa, encoding="utf-8")
+    (tmp_path / "service_account_schema.json").write_text(json.dumps({"type": "object"}), encoding="utf-8")
     assert classify("service-account.example.json") is None
     assert classify("infra/service_account.template.json") is None
     assert classify("service-account.json", tmp_path) == "service-account key file"

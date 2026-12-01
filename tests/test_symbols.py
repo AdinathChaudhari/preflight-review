@@ -200,14 +200,14 @@ def test_corrupt_cache_ignored(tmp_path):
     repo = fixture_repo(tmp_path)
     cache = repo / ".preflight" / "cache" / "ast-index.json"
     cache.parent.mkdir(parents=True)
-    cache.write_text("{not json")
+    cache.write_text("{not json", encoding="utf-8")
     idx = RepoIndex(repo)
     assert idx.definitions("compute_total")
     assert idx.parse_count > 0
     idx.save()
-    json.loads(cache.read_text())  # rewritten as valid JSON
+    json.loads(cache.read_text(encoding="utf-8"))  # rewritten as valid JSON
 
-    cache.write_text(json.dumps({"version": 1, "files": {"app/api.py": {"key": [0, 0], "index": 5}}}))
+    cache.write_text(json.dumps({"version": 1, "files": {"app/api.py": {"key": [0, 0], "index": 5}}}), encoding="utf-8")
     assert RepoIndex(repo).get("app/api.py").symbols[0].name == "checkout"
 
 

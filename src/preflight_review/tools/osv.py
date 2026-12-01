@@ -76,7 +76,7 @@ def parse_osv(
     current = _vulns(json_text)
     base = _vulns(base_text) if base_text else {}
     try:
-        lock_lines = (repo_root / lockfile).read_text(errors="replace").splitlines() if lockfile else []
+        lock_lines = (repo_root / lockfile).read_text(encoding="utf-8", errors="replace").splitlines() if lockfile else []
     except OSError:
         lock_lines = []
     out: list[Finding] = []
@@ -135,9 +135,9 @@ def run_osv(scope: Scope, config: Config) -> tuple[list[Finding], ToolStatus]:
         except GitError:
             base_src = None
         if base_src is not None:
-            with tempfile.TemporaryDirectory() as tmp:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 p = Path(tmp) / Path(path).name
-                p.write_text(base_src)
+                p.write_text(base_src, encoding="utf-8")
                 base_out, _ = _scan(binary, p, scope.repo_root)
         findings.extend(parse_osv(current, scope.repo_root, path, base_out))
     ms = int((time.monotonic() - started) * 1000)

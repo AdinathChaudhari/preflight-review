@@ -10,6 +10,7 @@ from pathlib import Path
 
 from preflight_review.errors import GitError, ScopeError
 from preflight_review.gitutil import (
+    blob_shas,
     resolve_ref_with_fallback,
     current_branch,
     is_ancestor,
@@ -18,6 +19,7 @@ from preflight_review.gitutil import (
     show_file,
     toplevel,
     try_rev_parse,
+    worktree_blob_shas,
 )
 
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -45,6 +47,7 @@ class FileChange:
     deleted_lines: int
     new_text: str | None
     old_text: str | None
+    copy_of: str | None = None  # set on a backup copy: the base path whose content it repeats
 
 
 @dataclass
@@ -62,6 +65,9 @@ class Scope:
     include_worktree: bool
     diff_from: str = ""
     incremental: bool = False
+    # Added files that repeat base content another path in the diff changes or removes. They
+    # are not in `files`, so no model stage sees them; the deterministic tools get them back.
+    backup_copies: list[FileChange] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------- filters
@@ -247,6 +253,41 @@ def _decode(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+# The blob of an empty file: a new empty `__init__.py` equals any empty base file.
+_EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+
+
+def _split_backup_copies(
+    root: Path, files: list[FileChange], diff_from: str, include_worktree: bool
+) -> tuple[list[FileChange], list[FileChange]]:
+    """(reviewable, backup copies): an added file is a copy when its blob equals the diff-start
+    blob of another path the diff modifies in place.
+
+    Only modified paths count. When the original is deleted or renamed away, an identical added
+    file may be where it moved to: unstaged, a move is a delete plus an untracked file, and git
+    pairs a committed one as a rename by its own heuristics. Skipping it would hide the live
+    file from the models, so it is reviewed; a committed archive-then-delete is a rename anyway.
+    """
+    added = [fc for fc in files if fc.status == "A"]
+    sources = [fc.path for fc in files if fc.status == "M"]
+    if not added or not sources:
+        return files, []
+    by_blob = {
+        blob: path for path, blob in blob_shas(root, diff_from, sources).items()
+        if blob and blob != _EMPTY_BLOB
+    }
+    if not by_blob:
+        return files, []
+    paths = [fc.path for fc in added]
+    new = (
+        worktree_blob_shas(root, paths) if include_worktree else blob_shas(root, "HEAD", paths)
+    )
+    copies = {fc.path: by_blob[new[fc.path]] for fc in added if new.get(fc.path) in by_blob}
+    for fc in added:
+        fc.copy_of = copies.get(fc.path)
+    return [fc for fc in files if fc.copy_of is None], [fc for fc in added if fc.copy_of]
+
+
 # ------------------------------------------------------------------ resolution
 
 
@@ -264,6 +305,7 @@ def resolve_scope(
     include_worktree: bool = True,
     since_sha: str | None = None,
     path_filters: list[str] | None = None,
+    backup_copies: str = "review",
 ) -> Scope:
     repo_root = Path(repo_root)
     filters = path_filters or []
@@ -365,6 +407,13 @@ def resolve_scope(
             add = (hashlib.sha1(data).hexdigest(),)
         hash_items.append((path, "A", add, ()))
 
+    backups: list[FileChange] = []
+    if backup_copies == "skip":
+        try:
+            files, backups = _split_backup_copies(root, files, diff_from, include_worktree)
+        except GitError as exc:
+            raise ScopeError(str(exc)) from exc
+
     digest = hashlib.sha1(repr(sorted(hash_items)).encode("utf-8")).hexdigest()
     return Scope(
         repo_root=root,
@@ -380,6 +429,7 @@ def resolve_scope(
         include_worktree=include_worktree,
         diff_from=diff_from,
         incremental=incremental,
+        backup_copies=backups,
     )
 
 

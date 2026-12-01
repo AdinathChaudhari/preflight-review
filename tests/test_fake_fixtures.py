@@ -62,7 +62,7 @@ def errors(value, schema: dict, at: str = "$") -> list[str]:
 def _responses():
     """(where, role, response) for every fixture entry, per-case entries included."""
     for path in sorted(FAKE.glob("*.json")):
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         groups = data["__per_case__"].items() if "__per_case__" in data else [("", data)]
         for case, roles in groups:
             for role, resp in roles.items():

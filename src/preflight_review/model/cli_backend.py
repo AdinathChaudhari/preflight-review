@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
 import time
 from dataclasses import replace
 from typing import Callable
@@ -15,6 +16,7 @@ from preflight_review.model.backend import (
     claude_version,
 )
 from preflight_review.model.limits import result_limit
+from preflight_review.proc import run_text
 
 __all__ = ["CliBackend", "claude_version"]
 
@@ -57,7 +59,7 @@ class CliBackend:
     def __init__(
         self,
         claude_bin: str = "claude",
-        runner: Callable = subprocess.run,
+        runner: Callable = run_text,
         retries: int = 1,
         timeout_s: int = DEFAULT_TIMEOUT_S,
         sleep: Callable[[float], None] = time.sleep,
@@ -68,7 +70,14 @@ class CliBackend:
         self.timeout_s = timeout_s
         self.sleep = sleep
 
-    def build_argv(self, req: ModelRequest) -> list[str]:
+    def build_argv(self, req: ModelRequest, system_prompt_file: str) -> list[str]:
+        """The `claude -p` command line.
+
+        The system prompt goes in a file, not on the command line: with the packet in it, it
+        runs to tens of kilobytes. Windows caps a whole command line at 32,767 characters, so
+        `--system-prompt <text>` failed every lane there with WinError 206, and Linux caps a
+        single argument at 128 KB. The user prompt already goes on stdin for the same reason.
+        """
         argv = [
             self.claude_bin,
             "-p",
@@ -83,7 +92,7 @@ class CliBackend:
             argv += ["--effort", req.effort]
         return argv + [
             "--setting-sources", "",
-            "--system-prompt", req.system_prompt,
+            "--system-prompt-file", system_prompt_file,
             "--no-session-persistence",
             "--permission-mode", "dontAsk",
             # claude.ai connectors and skills add ~3k tokens of tool/skill listings per call.
@@ -93,14 +102,21 @@ class CliBackend:
         ]
 
     def _attempt(self, req: ModelRequest) -> ModelResult:
-        argv = self.build_argv(req)
         env = os.environ | {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+        prompt_file = None
         try:
+            # Every call writes its own file, because lanes run in parallel. delete=False and a
+            # closed handle: on Windows a file still open for writing cannot be opened by the child.
+            # Bytes, not text mode, so Windows does not rewrite the prompt's newlines.
+            with tempfile.NamedTemporaryFile(
+                "wb", prefix="preflight-system-", suffix=".txt", delete=False
+            ) as f:
+                prompt_file = f.name
+                f.write(req.system_prompt.encode("utf-8"))
             proc = self.runner(
-                argv,
+                self.build_argv(req, prompt_file),
                 input=req.prompt,
                 capture_output=True,
-                text=True,
                 cwd=req.cwd,
                 timeout=self.timeout_s,
                 env=env,
@@ -120,6 +136,12 @@ class CliBackend:
                 ok=False, structured=None, subtype="error_subprocess",
                 error=f"{type(exc).__name__}: {exc}"[:500],
             )
+        finally:
+            if prompt_file is not None:
+                try:
+                    os.remove(prompt_file)
+                except OSError:
+                    pass
         data = _parse_stdout(getattr(proc, "stdout", "") or "")
         if data is None:
             stderr = getattr(proc, "stderr", "") or ""

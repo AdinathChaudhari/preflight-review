@@ -57,7 +57,7 @@ def test_from_file(tmp_path):
                 "__default__": {"d": 1},
             }
         )
-    )
+    , encoding="utf-8")
     b = FakeBackend.from_file(p)
     assert b.run(req()).structured == {"x": 1}
     assert b.run(req()).error == "bad"

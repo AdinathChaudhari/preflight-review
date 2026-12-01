@@ -133,9 +133,9 @@ def test_auto_runs_only_the_crucial_packet_deep(tmp_path):
     assert "MIGRATION_MARKER" in sweeps[0].system_prompt
     assert sweeps[0].max_turns == MAX_TURNS["deep"]
 
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert manifest["mode_requested"] == "auto" and manifest["mode_resolved"] == "mixed"
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert f"Mode: auto -> deep for 1 packet(s) (1 file(s): {MIGRATION}), standard for 1" in md
     assert len(run.policy.report) == 2
 
@@ -160,8 +160,8 @@ def test_explicit_deep_makes_every_packet_deep(tmp_path):
     assert len(sweeps) == 1
     for p in (MIGRATION, "app/x1.py", "app/x2.py"):
         assert f"- {p}\n" in sweeps[0].prompt
-    assert json.loads(paths["manifest"].read_text())["mode_resolved"] == "deep"
-    assert "Mode: deep (set explicitly)" in paths["md"].read_text()
+    assert json.loads(paths["manifest"].read_text(encoding="utf-8"))["mode_resolved"] == "deep"
+    assert "Mode: deep (set explicitly)" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_explicit_standard_makes_every_packet_standard(tmp_path):
@@ -182,7 +182,7 @@ def test_config_drift_note_when_branch_edits_path_filters(tmp_path, capsys):
     )
     assert note in run.notes
     assert note in capsys.readouterr().err
-    assert note in paths["md"].read_text()
+    assert note in paths["md"].read_text(encoding="utf-8")
     assert "!vendor/**" not in run.config.path_filters  # still the base config
 
 

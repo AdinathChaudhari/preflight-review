@@ -69,7 +69,7 @@ def test_yaml_snippet_round_trips(repo):
 
 def test_apply_appends_and_loads(repo):
     (repo / ".preflight").mkdir()
-    (repo / ".preflight" / "config.yaml").write_text("backend: cli\n")
+    (repo / ".preflight" / "config.yaml").write_text("backend: cli\n", encoding="utf-8")
     props = [{"path": "migrations/**", "instructions": "Be reversible.", "from_learnings": ["L1"]}]
     path = apply_proposals(repo, props)
     apply_proposals(repo, props)  # duplicate skipped
@@ -106,14 +106,14 @@ def test_failed_backend_raises(repo):
 
 def test_cli_propose_apply(repo, tmp_path, monkeypatch, capsys):
     seed(repo)
-    (repo / ".preflight" / "config.yaml").write_text("backend: cli\n")
+    (repo / ".preflight" / "config.yaml").write_text("backend: cli\n", encoding="utf-8")
     resp = tmp_path / "resp.json"
-    resp.write_text(json.dumps({"propose": GOOD}))
+    resp.write_text(json.dumps({"propose": GOOD}), encoding="utf-8")
     monkeypatch.setenv("PREFLIGHT_FAKE_RESPONSES", str(resp))
     assert cli.main(["learn", "--propose", "--backend", "fake"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("path_instructions:") and "paste this under path_instructions:" in out
-    assert "path_instructions" not in (repo / ".preflight" / "config.yaml").read_text()
+    assert "path_instructions" not in (repo / ".preflight" / "config.yaml").read_text(encoding="utf-8")
     assert cli.main(["learn", "--propose", "--apply", "--backend", "fake"]) == 0
     assert "appended 1 path_instructions to" in capsys.readouterr().out
     assert load_config(repo, None).path_instructions[0].path == "migrations/**"

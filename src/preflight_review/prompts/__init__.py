@@ -42,16 +42,22 @@ def _discover_names() -> list[str]:
     return sorted(p.name[: -len(".md")] for p in root.iterdir() if p.name.endswith(".md"))
 
 
+def _prompt_bytes(name: str) -> bytes:
+    # A Windows checkout with core.autocrlf turns the prompt files into CRLF. Normalise so the
+    # model sees the same prompt and the manifest records the same sha on every platform.
+    return _read_bytes(name).replace(b"\r\n", b"\n")
+
+
 def load_prompt(name: str) -> str:
     if not re.fullmatch(r"\w+", name or ""):
         raise SchemaError(f"unknown prompt: {name!r}")
-    return _read_bytes(name).decode("utf-8")
+    return _prompt_bytes(name).decode("utf-8")
 
 
 def prompt_sha(name: str) -> str:
     if not re.fullmatch(r"\w+", name or ""):
         raise SchemaError(f"unknown prompt: {name!r}")
-    return hashlib.sha1(_read_bytes(name)).hexdigest()
+    return hashlib.sha1(_prompt_bytes(name), usedforsecurity=False).hexdigest()
 
 
 def all_prompt_shas() -> dict[str, str]:

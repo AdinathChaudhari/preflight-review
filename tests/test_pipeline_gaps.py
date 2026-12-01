@@ -63,9 +63,9 @@ def test_incomplete_run_is_honest_and_counts_match(mixed_repo):
     import json as _json
 
     run, paths = review(mixed_repo, FakeBackend(default=EMPTY), budget_usd=0.08)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "Merge risk: unknown" in md
-    data = _json.loads(paths["json"].read_text())
+    data = _json.loads(paths["json"].read_text(encoding="utf-8"))
     assert data["merge_risk"] == "unknown"
     sc = data["scope"]
     assert sc["reviewed"] + len(sc["not_reviewed"]) == sc["total"]
@@ -93,12 +93,12 @@ def test_dropped_and_raw_output_persisted(tmp_path, monkeypatch):
     run, paths = review(r, be)
     dropped = paths["md"].parent / (paths["md"].stem + ".dropped.jsonl")
     assert dropped.exists()
-    recs = [json.loads(ln) for ln in dropped.read_text().splitlines() if ln.strip()]
+    recs = [json.loads(ln) for ln in dropped.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert any(x["stage"] == "finder" for x in recs)
-    assert "Dropped:" in paths["md"].read_text()
+    assert "Dropped:" in paths["md"].read_text(encoding="utf-8")
     raw = r / ".preflight" / "runs" / run.basename / "raw" / "correctness@b1.json"
     assert raw.exists()
-    assert json.loads(raw.read_text())["role"].startswith("finder:correctness")
+    assert json.loads(raw.read_text(encoding="utf-8"))["role"].startswith("finder:correctness")
 
 
 def _entry(label, start, length):

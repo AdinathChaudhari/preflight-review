@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def _offline(monkeypatch):
 
 def test_load_seeded_cases():
     cases = load_seeded_cases(CASES)
-    assert len(cases) == 30
+    assert len(cases) == 31
     assert [c.name for c in cases] == sorted(c.name for c in cases)
     by = {c.name: c for c in cases}
     assert by["benign_refactor"].expected == []
@@ -42,11 +43,12 @@ def test_load_seeded_missing_file(tmp_path):
 
 def test_seeded_cases_have_distinct_paths():
     cases = load_seeded_cases(CASES)
-    assert len(cases) == 30
-    assert len({c.file for c in cases}) == 30
+    assert len(cases) == 31
+    assert len({c.file for c in cases}) == 31
     assert all(c.file != "app/target.py" for c in cases)
     for c in cases:
-        assert all(g.file == c.file for g in c.expected)
+        # Only backup_copy_skipped has a golden on a second file (an archive _INDEX.md).
+        assert all(g.file == c.file for g in c.expected if c.name != "backup_copy_skipped")
 
 
 @pytest.mark.parametrize("bad", ["", "/abs/x.py", "../x.py", "a/../../x.py", 3, None])
@@ -54,9 +56,9 @@ def test_meta_json_validation(tmp_path, bad):
     d = tmp_path / "c"
     d.mkdir()
     for n in ("before.py", "after.py"):
-        (d / n).write_text("x = 1\n")
-    (d / "expected.json").write_text("[]")
-    (d / "meta.json").write_text(json.dumps({"file": bad}))
+        (d / n).write_text("x = 1\n", encoding="utf-8")
+    (d / "expected.json").write_text("[]", encoding="utf-8")
+    (d / "meta.json").write_text(json.dumps({"file": bad}), encoding="utf-8")
     with pytest.raises(SchemaError):
         load_seeded_cases(tmp_path)
 
@@ -65,8 +67,8 @@ def test_meta_json_absent_defaults_to_target(tmp_path):
     d = tmp_path / "c"
     d.mkdir()
     for n in ("before.py", "after.py"):
-        (d / n).write_text("x = 1\n")
-    (d / "expected.json").write_text("[]")
+        (d / n).write_text("x = 1\n", encoding="utf-8")
+    (d / "expected.json").write_text("[]", encoding="utf-8")
     assert load_seeded_cases(tmp_path)[0].file == "app/target.py"
 
 
@@ -83,10 +85,10 @@ def test_materialise_two_commits(tmp_path):
     case = next(c for c in load_seeded_cases(CASES) if c.name == "shell_true")
     repo = materialise(case, tmp_path)
     log = subprocess.run(
-        ["git", "log", "--oneline", "seed/shell_true"], cwd=repo, capture_output=True, text=True, check=True
+        ["git", "log", "--oneline", "seed/shell_true"], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=True
     ).stdout.strip().splitlines()
     assert len(log) == 2
-    assert "shell=True" in (repo / case.file).read_text()
+    assert "shell=True" in (repo / case.file).read_text(encoding="utf-8")
     assert (repo / ".preflight/config.yaml").is_file()
 
 
@@ -94,25 +96,25 @@ def test_materialise_multi_commit_case(tmp_path):
     case = next(c for c in load_seeded_cases(CASES) if c.name == "stale_doc_ledger")
     repo = materialise(case, tmp_path)
     log = subprocess.run(
-        ["git", "log", "--format=%s", "seed/stale_doc_ledger"], cwd=repo, capture_output=True, text=True,
+        ["git", "log", "--format=%s", "seed/stale_doc_ledger"], cwd=repo, capture_output=True, text=True, encoding="utf-8",
         check=True,
     ).stdout.splitlines()
     assert log == ["stale_doc_ledger: 02-drop-guard", "stale_doc_ledger: 01-add-guard",
                    "stale_doc_ledger: before"]
     # The doc still claims the guard; the final code no longer has it.
-    assert "_CODE_RE" in (repo / "docs/CHANGES.md").read_text()
-    assert "_CODE_RE" not in (repo / "app/billing/coupons.py").read_text()
+    assert "_CODE_RE" in (repo / "docs/CHANGES.md").read_text(encoding="utf-8")
+    assert "_CODE_RE" not in (repo / "app/billing/coupons.py").read_text(encoding="utf-8")
     changed = subprocess.run(["git", "diff", "--name-only", "main"], cwd=repo, capture_output=True,
-                             text=True, check=True).stdout.split()
+                             text=True, encoding="utf-8", check=True).stdout.split()
     assert changed == ["app/billing/coupons.py", "docs/CHANGES.md"]
 
 
 def test_dot_prefix_written_as_dotfile(tmp_path):
     d = tmp_path / "c"
     (d / "commits" / "01" / "cfg").mkdir(parents=True)
-    (d / "commits" / "01" / "cfg" / "dot_env.local").write_text("A=1\n")
-    (d / "expected.json").write_text("[]")
-    (d / "meta.json").write_text(json.dumps({"file": "cfg/.env.local"}))
+    (d / "commits" / "01" / "cfg" / "dot_env.local").write_text("A=1\n", encoding="utf-8")
+    (d / "expected.json").write_text("[]", encoding="utf-8")
+    (d / "meta.json").write_text(json.dumps({"file": "cfg/.env.local"}), encoding="utf-8")
     (case,) = load_seeded_cases(tmp_path)
     assert case.commits == [("01", {"cfg/.env.local": "A=1\n"})]
     assert case.after == "A=1\n"
@@ -121,17 +123,17 @@ def test_dot_prefix_written_as_dotfile(tmp_path):
 def test_materialise_ignores_user_global_gitignore(tmp_path, monkeypatch):
     d = tmp_path / "cases" / "c"
     (d / "commits" / "01" / "cfg").mkdir(parents=True)
-    (d / "commits" / "01" / "cfg" / "dot_env.local").write_text("A=1\n")
-    (d / "expected.json").write_text("[]")
+    (d / "commits" / "01" / "cfg" / "dot_env.local").write_text("A=1\n", encoding="utf-8")
+    (d / "expected.json").write_text("[]", encoding="utf-8")
     ignore = tmp_path / "global_ignore"
-    ignore.write_text(".env*\n")
+    ignore.write_text(".env*\n", encoding="utf-8")
     gcfg = tmp_path / "gitconfig"
-    gcfg.write_text(f"[core]\n\texcludesFile = {ignore}\n")
+    gcfg.write_text(f"[core]\n\texcludesFile = {ignore.as_posix()}\n", encoding="utf-8")  # "\\" is an escape in git config
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gcfg))
     (case,) = load_seeded_cases(tmp_path / "cases")
     repo = materialise(case, tmp_path / "out")
     out = subprocess.run(["git", "diff", "--name-only", "main"], cwd=repo,
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert out.split() == ["cfg/.env.local"]
 
 
@@ -141,8 +143,8 @@ def test_dot_prefix_refuses_escape_and_git_dir(tmp_path, parts):
     d = tmp_path / "c"
     f = d / "commits" / "01" / Path(*parts)
     f.parent.mkdir(parents=True)
-    f.write_text("#!/bin/sh\necho hi\n")
-    (d / "expected.json").write_text("[]")
+    f.write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
+    (d / "expected.json").write_text("[]", encoding="utf-8")
     with pytest.raises(SchemaError):
         load_seeded_cases(tmp_path)
 
@@ -150,24 +152,24 @@ def test_dot_prefix_refuses_escape_and_git_dir(tmp_path, parts):
 def test_multi_commit_layout_validation(tmp_path):
     d = tmp_path / "c"
     (d / "commits" / "01").mkdir(parents=True)
-    (d / "expected.json").write_text("[]")
+    (d / "expected.json").write_text("[]", encoding="utf-8")
     with pytest.raises(SchemaError):  # empty commit dir
         load_seeded_cases(tmp_path)
-    (d / "commits" / "01" / "x.py").write_text("x = 1\n")
+    (d / "commits" / "01" / "x.py").write_text("x = 1\n", encoding="utf-8")
     (d / "expected.json").write_text(json.dumps([{"file": "../x.md", "line_start": 1, "line_end": 1,
                                                   "category": "correctness", "severity": "minor",
-                                                  "description": "d"}]))
+                                                  "description": "d"}]), encoding="utf-8")
     with pytest.raises(SchemaError):  # expected file escapes the repo
         load_seeded_cases(tmp_path)
 
 
 def test_run_eval_seeded_fake(tmp_path):
     res = run_eval("seeded", ROOT, backend_name="fake", judge=False, out_dir=tmp_path)
-    assert res["ep_recall"] == pytest.approx(25 / 26)
+    assert res["ep_recall"] == pytest.approx(27 / 28)
     assert res["precision"] == 1.0 and res["precision_reported"] == 1.0
     assert res["n_unverified"] == 0 and all(c["unverified"] == 0 for c in res["cases"])
     assert res["agreement_rate"] is None and res["judge"] == "none"
-    assert len(res["cases"]) == 30
+    assert len(res["cases"]) == 31
     # Verifier-stage seeds for classes the security verifier's exclusions used to refute.
     # Prefilter doc-scope seeds: a docs-only diff and a finding on a prompt file.
     # deploy_ci seeds: a workflow_run deploy, and a runbook-only diff kept by the path gate.
@@ -183,13 +185,27 @@ def test_run_eval_seeded_fake(tmp_path):
     assert len(deploy["matched"]) == 2  # unchecked trigger, and no concurrency group
     stale = next(c for c in res["cases"] if c["name"] == "stale_doc_ledger")
     assert len(stale["matched"]) == 1  # doc finding with code evidence survives the prefilter
-    on_disk = json.loads(Path(res["path"]).read_text())
+    backup = next(c for c in res["cases"] if c["name"] == "backup_copy_skipped")
+    assert len(backup["matched"]) == 2  # the live bug and the archive _INDEX.md claim
+    on_disk = json.loads(Path(res["path"]).read_text(encoding="utf-8"))
     for key in ("set", "generated_at", "backend", "judge", "precision", "precision_reported",
                 "ep_recall", "snr", "snr_note", "f1", "n_findings", "n_goldens", "n_unverified",
                 "per_category_recall",
                 "agreement_rate", "cases", "skipped", "failed", "cost_usd"):
         assert key in on_disk
     assert Path(res["path"]).name.endswith("-seeded.json")
+
+
+def test_backup_copy_seed_marks_the_copy_and_keeps_the_index(tmp_path):
+    from preflight_review.scope import resolve_scope
+
+    case = next(c for c in load_seeded_cases(CASES) if c.name == "backup_copy_skipped")
+    scope = resolve_scope(materialise(case, tmp_path), "main", backup_copies="skip")
+    assert {f.path: f.copy_of for f in scope.backup_copies} == {
+        "archive/2026-12-01/app/pricing.py": "app/pricing.py"
+    }
+    assert [f.path for f in scope.files] == ["app/pricing.py", "archive/2026-12-01/_INDEX.md"]
+    assert {g.file for g in case.expected} == {"app/pricing.py", "archive/2026-12-01/_INDEX.md"}
 
 
 def test_golden_requires_repo_path(tmp_path):
@@ -204,7 +220,7 @@ def test_unknown_set(tmp_path):
 
 def test_clean_loader_skips_comments(tmp_path):
     p = tmp_path / "cases.jsonl"
-    p.write_text('# comment\n\n{"repo_path": "/x", "base_sha": "a", "head_sha": "b", "note": "n"}\n')
+    p.write_text('# comment\n\n{"repo_path": "/x", "base_sha": "a", "head_sha": "b", "note": "n"}\n', encoding="utf-8")
     rows = load_clean_cases(p)
     assert rows == [{"repo_path": "/x", "base_sha": "a", "head_sha": "b", "note": "n"}]
     assert load_clean_cases(ROOT / "eval" / "clean" / "cases.jsonl") == []
@@ -215,7 +231,7 @@ def test_cli_eval_seeded(tmp_path, capsys, monkeypatch):
     rc = main(["eval", "--set", "seeded", "--backend", "fake", "--no-judge", "--out", str(tmp_path)])
     assert rc == 0
     out = capsys.readouterr().out
-    assert "eval seeded: precision=1.000 ep_recall=0.962" in out
+    assert "eval seeded: precision=1.000 ep_recall=0.964" in out
     assert "precision_reported=1.000 unverified=0" in out
     assert list(tmp_path.glob("*-seeded.json"))
 
@@ -238,7 +254,7 @@ def test_run_eval_failed_runs_are_not_scored(tmp_path):
 
     res = run_eval("seeded", ROOT, backend=DeadBackend(), judge=False, out_dir=tmp_path)
     assert res["cases"] == []
-    assert len(res["failed"]) == 30
+    assert len(res["failed"]) == 31
     assert all("all lanes failed" in c["reasons"] for c in res["failed"])
     assert res["n_goldens"] == 0
 
@@ -262,7 +278,7 @@ def test_run_eval_paused_runs_are_not_scored(tmp_path):
 
     res = run_eval("seeded", ROOT, backend=LimitedBackend(), judge=False, out_dir=tmp_path)
     assert res["cases"] == [] and res["n_goldens"] == 0
-    assert len(res["failed"]) == 30
+    assert len(res["failed"]) == 31
     assert any(r.startswith("paused: usage limit") for r in res["failed"][0]["reasons"])
 
 
@@ -274,13 +290,13 @@ def _deploy_case_with_unknown_verifier(tmp_path, noise: bool):
     cases = tmp_path / "cases"
     cases.mkdir()
     name = "workflow_run_pr_deploy"
-    subprocess.run(["cp", "-R", str(CASES / name), str(cases / name)], check=True)
-    responses = json.loads(FAKE.read_text())["__per_case__"][name]
+    shutil.copytree(CASES / name, cases / name)  # not `cp -R`: the suite also runs on Windows
+    responses = json.loads(FAKE.read_text(encoding="utf-8"))["__per_case__"][name]
     responses["verifier"] = dict(responses["verifier"], verdict="UNKNOWN", evidence=[])
     if noise:  # the unverified finding then matches no golden: a false positive
         responses["finder:deploy_ci"]["findings"][1]["category"] = "maintainability"
     p = tmp_path / "fake.json"
-    p.write_text(json.dumps(responses))
+    p.write_text(json.dumps(responses), encoding="utf-8")
     return run_eval("seeded", ROOT, backend=FakeBackend.from_file(p), judge=False,
                     cases_dir=cases, out_dir=tmp_path / "out")
 

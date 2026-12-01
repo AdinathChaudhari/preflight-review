@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from preflight_review.errors import PreflightError, SchemaError
+from preflight_review.proc import run_text
 
 BOT_LOGINS = {"coderabbitai[bot]", "coderabbitai"}
 
@@ -230,9 +231,9 @@ def parse_comment(c: dict, repo: str, pulls_by_number: dict[int, dict]) -> Histo
 
 def default_gh_api(path: str) -> "list | dict":
     try:
-        proc = subprocess.run(
+        proc = run_text(
             ["gh", "api", "--paginate", path],
-            capture_output=True, text=True, timeout=120,
+            capture_output=True, timeout=120,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise CodeRabbitImportError(f"gh api {path} failed: {exc}") from exc
@@ -281,7 +282,7 @@ def _load_fixture(d: Path) -> RawDump:
         if not p.is_file():
             raise CodeRabbitImportError(f"fixture file missing: {p}")
         try:
-            data = json.loads(p.read_text())
+            data = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise SchemaError(f"{p}: invalid JSON: {exc}") from exc
         if not isinstance(data, list):
@@ -299,7 +300,7 @@ def _load_fixture(d: Path) -> RawDump:
 
 def _write_jsonl(rows: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+    path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows), encoding="utf-8")
 
 
 def write_history(items: list[HistoryItem], path: Path) -> None:

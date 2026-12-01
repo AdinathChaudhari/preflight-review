@@ -140,7 +140,7 @@ def test_corrupt_cache_is_empty(env):
     repo, _, _ = env
     p = repo / ".preflight/cache/verdicts.json"
     p.parent.mkdir(parents=True)
-    p.write_text("{not json")
+    p.write_text("{not json", encoding="utf-8")
     assert VerdictCache(repo).get(mk()) is None
 
 

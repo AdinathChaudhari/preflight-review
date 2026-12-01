@@ -19,7 +19,7 @@ from preflight_review.render.report import coverage_of
 from .conftest import _git, branch, commit, make_repo
 from .test_pipeline_e2e import SERVICE_BAD, SERVICE_BASE
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "fake" / "run1.json").read_text())
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "fake" / "run1.json").read_text(encoding="utf-8"))
 EMPTY = {"findings": [], "files_read_outside_packet": []}
 LIMIT_TEXT = "You've hit your 5-hour limit · resets 4:40pm (Asia/Calcutta)"
 CONFIG = (
@@ -96,7 +96,7 @@ def test_second_round_reviews_only_the_new_change(repo):
         assert "return discounted * (1 - rate)" not in c.system_prompt
     # The cached file's open finding is still listed.
     assert (sid, "open") in run.policy.previously_reported
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "## Reviewed earlier (2)" in md and f"app/service.py — round 01 ({first.basename})" in md
     assert "reviewed 1/3" in md and "2 reviewed earlier" in md
     line = summary_line(run, paths)
@@ -119,7 +119,7 @@ def test_rebase_onto_a_base_that_does_not_touch_the_files_reviews_nothing(repo):
     assert any("all 3 changed files were reviewed earlier (round 01)" in n for n in run.notes)
     sid = first.policy.report[0].stable_id
     assert (sid, "open") in run.policy.previously_reported
-    assert "## Not reviewed (0)" in paths["md"].read_text()
+    assert "## Not reviewed (0)" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_merge_of_main_that_touched_a_file_makes_it_fresh(tmp_path):
@@ -215,7 +215,7 @@ def test_full_ignores_the_cache_but_still_writes_it(repo):
     run, _ = review(repo, fixture_backend(), full=True)
     assert run.reviewed_earlier == []
     assert sorted(run.reviewed_paths) == ["app/other.py", "app/service.py", "app/third.py"]
-    data = json.loads((repo / ".preflight" / "cache" / "reviewed.json").read_text())
+    data = json.loads((repo / ".preflight" / "cache" / "reviewed.json").read_text(encoding="utf-8"))
     # Same change, same key: service.py and third.py now point at round 2; other.py's
     # earlier change keeps its round-1 entry.
     assert sorted(e["round"] for e in data.values()) == [1, 2, 2, 2]

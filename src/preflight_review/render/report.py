@@ -162,6 +162,7 @@ class Coverage:
     not_reviewed: list[tuple[str, str]] = field(default_factory=list)
     reviewed_earlier: list[tuple[str, str, int]] = field(default_factory=list)
     excluded: list[str] = field(default_factory=list)
+    backup_copies: list[tuple[str, str]] = field(default_factory=list)  # (copy, original)
 
 
 def coverage(
@@ -197,7 +198,10 @@ def coverage(
             missing.append((p, "triaged as trivial" + (f": {note}" if note else "")))
         else:
             missing.append((p, "not reviewed (no reason recorded)"))
-    return Coverage(len(universe), reviewed, missing, earlier_out, list(scope.filtered_out))
+    return Coverage(
+        len(universe), reviewed, missing, earlier_out, list(scope.filtered_out),
+        [(fc.path, fc.copy_of) for fc in scope.backup_copies],
+    )
 
 
 def coverage_of(run: RunResult) -> Coverage:
@@ -291,6 +295,15 @@ def _excluded_line(excluded: list[str]) -> str:
     shown = ", ".join(excluded[:MAX_EXCLUDED])
     more = f", ... and {len(excluded) - MAX_EXCLUDED} more" if len(excluded) > MAX_EXCLUDED else ""
     return f"Excluded by path filters ({len(excluded)}): {shown}{more}"
+
+
+def _backup_copies_line(copies: list[tuple[str, str]]) -> str:
+    shown = ", ".join(f"{path} (copy of {orig})" for path, orig in copies[:MAX_EXCLUDED])
+    more = f", ... and {len(copies) - MAX_EXCLUDED} more" if len(copies) > MAX_EXCLUDED else ""
+    return (
+        f"Backup copies skipped ({len(copies)}): {shown}{more} "
+        "(`backup_copies: review` reviews them; tools still scanned them)"
+    )
 
 
 def _previous_line(sid: str, st: str, info: dict) -> str:
@@ -426,6 +439,8 @@ def render_report(run: RunResult) -> str:
             result += " — " + "; ".join(run.incomplete_reasons)
         out.append(result)
     out += ["", f"## Not reviewed ({k})", "", _not_reviewed_section(run, entries), "", _excluded_line(cov.excluded)]
+    if cov.backup_copies:
+        out += ["", _backup_copies_line(cov.backup_copies)]
     if cov.reviewed_earlier:
         out += [
             "", f"## Reviewed earlier ({len(cov.reviewed_earlier)})", "",

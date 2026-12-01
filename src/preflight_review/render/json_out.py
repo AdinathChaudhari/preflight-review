@@ -67,6 +67,7 @@ def render_json(run: RunResult) -> dict:
             ],
             "unreviewed": list(cov.excluded),  # deprecated alias of excluded_by_path_filter
             "excluded_by_path_filter": list(cov.excluded),
+            "backup_copies": [{"path": path, "copy_of": orig} for path, orig in cov.backup_copies],
             "reviewed": len(cov.reviewed),
             "total": cov.total,
             "reviewed_earlier": len(cov.reviewed_earlier),

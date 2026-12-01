@@ -81,7 +81,7 @@ def test_full_run_writes_outputs(repo):
     assert paths["md"].name == f"{repo.name}-PR-feature-x-preflight-review-01.md"
     for k in ("json", "manifest", "ndjson", "latest"):
         assert paths[k].exists() or paths[k].is_symlink()
-    assert "Prompt for AI agent" in paths["md"].read_text()
+    assert "Prompt for AI agent" in paths["md"].read_text(encoding="utf-8")
     assert run.outcome == "complete" and run.round == 1
     st = load_state(repo).branches["feature/x"]
     assert st.round == 1 and st.last_report == run.basename
@@ -231,11 +231,11 @@ def test_degraded_tool_labels_run_but_does_not_fail_it(repo, monkeypatch):
     run, paths = review(repo, backend())
     assert run.outcome == "complete"
     assert any(d.startswith("ruff: not installed") for d in run.degraded)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "> **DEGRADED:** " in md and "Result: complete (DEGRADED: ruff, gitleaks)" in md
     line = summary_line(run, paths)
     assert line.startswith("preflight: complete:") and line.endswith("DEGRADED: ruff, gitleaks did not run")
-    assert json.loads(paths["json"].read_text())["degraded"] == run.degraded
+    assert json.loads(paths["json"].read_text(encoding="utf-8"))["degraded"] == run.degraded
 
 
 def test_failing_finder_lane_is_incomplete(repo, tmp_path):
@@ -247,7 +247,7 @@ def test_failing_finder_lane_is_incomplete(repo, tmp_path):
                 "finder:contracts_tests": {"findings": [], "files_read_outside_packet": []},
             }
         )
-    )
+    , encoding="utf-8")
     run, _ = review(repo, FakeBackend.from_file(p))
     assert run.outcome == "incomplete"
     assert "lane failed: correctness" in run.incomplete_reasons

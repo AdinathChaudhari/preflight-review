@@ -89,3 +89,16 @@ def test_triage_batch_renders_with_files_slot():
     with pytest.raises(SchemaError, match="files"):
         render("triage_batch")
     assert "triage" in PROMPT_NAMES and "triage_batch" in PROMPT_NAMES
+
+
+def test_crlf_prompt_files_load_and_hash_like_lf(monkeypatch):
+    from preflight_review import cli, prompts
+
+    lf = prompts._read_bytes("system")
+    assert b"\r\n" not in lf
+    want_sha, want_all = prompts.prompt_sha("system"), cli.prompts_sha()
+    real = prompts._read_bytes
+    monkeypatch.setattr(prompts, "_read_bytes", lambda name: real(name).replace(b"\n", b"\r\n"))
+    assert "\r" not in prompts.load_prompt("system")
+    assert prompts.prompt_sha("system") == want_sha
+    assert cli.prompts_sha() == want_all

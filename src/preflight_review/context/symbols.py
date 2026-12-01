@@ -189,7 +189,7 @@ class RepoIndex:
         entries: dict[str, dict] = {}
         if self.cache:
             try:
-                data = json.loads(self.cache_path.read_text())
+                data = json.loads(self.cache_path.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and data.get("version") == CACHE_VERSION:
                     raw = data.get("files")
                     if isinstance(raw, dict):
@@ -259,7 +259,7 @@ class RepoIndex:
             target.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".ast-index-")
             try:
-                with os.fdopen(fd, "w") as fh:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
                     json.dump({"version": CACHE_VERSION, "files": self._entries}, fh)
                 os.replace(tmp, target)
             except BaseException:

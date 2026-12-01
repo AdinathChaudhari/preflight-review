@@ -151,7 +151,7 @@ _VOLATILE = [
 
 def _shas(repo: Path) -> list[str]:
     out = subprocess.run(
-        ["git", "rev-list", "--all"], cwd=repo, capture_output=True, text=True, check=True
+        ["git", "rev-list", "--all"], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=True
     ).stdout.split()
     return out
 
@@ -217,8 +217,8 @@ def run_and_render(tmp_path, monkeypatch, concurrency: int) -> tuple[str, str, o
     repo = make_parallel_repo(tmp_path, monkeypatch, concurrency)
     be = FakeBackend(default=respond)
     run, paths = review(repo, be)
-    md = normalize(paths["md"].read_text(), repo)
-    js = normalize(paths["json"].read_text(), repo)
+    md = normalize(paths["md"].read_text(encoding="utf-8"), repo)
+    js = normalize(paths["json"].read_text(encoding="utf-8"), repo)
     return md, js, run, be
 
 
@@ -229,8 +229,8 @@ def test_baseline_shape(tmp_path, monkeypatch):
     md, js, run, be = run_and_render(tmp_path, monkeypatch, 1)
     if REGEN:
         BASELINE.mkdir(parents=True, exist_ok=True)
-        (BASELINE / "report.md").write_text(md)
-        (BASELINE / "report.json").write_text(js)
+        (BASELINE / "report.md").write_text(md, encoding="utf-8")
+        (BASELINE / "report.json").write_text(js, encoding="utf-8")
     assert run.batches >= 3
     roles = {c.role for c in be.calls}
     assert "verifier" in roles
@@ -244,13 +244,13 @@ def test_baseline_shape(tmp_path, monkeypatch):
 def test_report_identical_to_serial_baseline(tmp_path, monkeypatch, concurrency):
     md, js, run, _ = run_and_render(tmp_path, monkeypatch, concurrency)
     assert run.batches >= 3
-    base_md = normalize_md((BASELINE / "report.md").read_text())
+    base_md = normalize_md((BASELINE / "report.md").read_text(encoding="utf-8"))
     got_md = normalize_md(md)
     # Other report lines may be added around these; every baseline line stays, in order.
     got_lines = iter(got_md.splitlines())
     missing = [ln for ln in base_md.splitlines() if not any(ln == g for g in got_lines)]
     assert not missing, missing
-    diffs = subset(normalize_json((BASELINE / "report.json").read_text()), normalize_json(js))
+    diffs = subset(normalize_json((BASELINE / "report.json").read_text(encoding="utf-8")), normalize_json(js))
     assert not diffs, diffs
 
 
@@ -369,7 +369,7 @@ def test_budget_runs_batches_serially_and_marks_rest_missing(tmp_path, monkeypat
     assert len(spans) == 2
     (_a0, a1), (b0, _b1) = sorted((min(v), max(v)) for v in spans.values())
     assert a1 <= b0  # the second batch started after the first finished
-    assert "run budget exhausted" in paths["md"].read_text()
+    assert "run budget exhausted" in paths["md"].read_text(encoding="utf-8")
 
 
 # --- (5) cross-batch duplicates merge after verification ------------------------------

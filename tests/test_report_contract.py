@@ -32,7 +32,7 @@ def _has_quote(items) -> bool:
 
 
 def check_report(json_path: Path) -> None:
-    data = json.loads(Path(json_path).read_text())
+    data = json.loads(Path(json_path).read_text(encoding="utf-8"))
     for f in data["findings"]:
         sid = f.get("stable_id")
         where = f"finding {sid} ({f.get('file')}:{f.get('start_line')})"
@@ -62,7 +62,7 @@ def report_json(tmp_path):
 
 def test_fake_pipeline_report_meets_contract(report_json):
     check_report(report_json)
-    data = json.loads(Path(report_json).read_text())
+    data = json.loads(Path(report_json).read_text(encoding="utf-8"))
     assert len(data["findings"]) >= 1  # the check is not vacuous
 
 
@@ -73,7 +73,7 @@ def test_fake_pipeline_report_meets_contract(report_json):
 def test_real_report_meets_contract():
     path = Path(os.environ["PREFLIGHT_REAL_REPORT_JSON"])
     check_report(path)
-    assert json.loads(path.read_text())["findings"], "real report has no findings"
+    assert json.loads(path.read_text(encoding="utf-8"))["findings"], "real report has no findings"
 
 
 def _hand_built(tmp_path, **override):
@@ -85,7 +85,7 @@ def _hand_built(tmp_path, **override):
     }
     finding.update(override)
     p = tmp_path / "r.json"
-    p.write_text(json.dumps({"findings": [finding]}))
+    p.write_text(json.dumps({"findings": [finding]}), encoding="utf-8")
     return p
 
 

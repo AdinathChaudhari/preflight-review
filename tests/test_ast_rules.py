@@ -23,7 +23,7 @@ def test_generic_rules_packaged():
 
 @pytest.mark.parametrize("path", RULES, ids=lambda p: p.stem)
 def test_rule_shape(path):
-    d = yaml.safe_load(path.read_text())
+    d = yaml.safe_load(path.read_text(encoding="utf-8"))
     for key in ("id", "language", "severity", "message", "rule"):
         assert key in d, key
     assert d["language"] == "python"
@@ -32,7 +32,7 @@ def test_rule_shape(path):
 
 @pytest.mark.parametrize("path", RULES, ids=lambda p: p.stem)
 def test_rule_has_test_cases(path):
-    t = yaml.safe_load((TESTS / f"{path.stem}-test.yml").read_text())
+    t = yaml.safe_load((TESTS / f"{path.stem}-test.yml").read_text(encoding="utf-8"))
     assert t["id"] == path.stem
     assert t["valid"] and t["invalid"]
 
@@ -42,10 +42,10 @@ def test_ast_grep_rule_tests_pass(tmp_path):
     cfg = tmp_path / "sgconfig.yml"
     cfg.write_text(
         yaml.safe_dump({"ruleDirs": [str(RULES_DIR)], "testConfigs": [{"testDir": str(TESTS)}]})
-    )
+    , encoding="utf-8")
     r = subprocess.run(
         ["ast-grep", "test", "-c", str(cfg), "--skip-snapshot-tests"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8",
     )
     assert r.returncode == 0, r.stdout + r.stderr
 
@@ -68,8 +68,8 @@ def test_init_ast_rules_respects_force(tmp_path):
     repo = make_repo(tmp_path, {"README.md": "hi\n"})
     init_repo(repo, with_ast_rules=True)
     target = repo / ".preflight" / "ast-rules" / "no-shell-true.yml"
-    target.write_text("custom")
+    target.write_text("custom", encoding="utf-8")
     res = init_repo(repo, with_ast_rules=True)
-    assert target.read_text() == "custom" and target in res.skipped
+    assert target.read_text(encoding="utf-8") == "custom" and target in res.skipped
     init_repo(repo, force=True, with_ast_rules=True)
-    assert target.read_text() != "custom"
+    assert target.read_text(encoding="utf-8") != "custom"

@@ -45,7 +45,7 @@ def no_gh(*a, **k):
 
 
 def fixture_data() -> dict:
-    return json.loads((FIXTURES / "security.json").read_text())
+    return json.loads((FIXTURES / "security.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -133,7 +133,7 @@ def test_lane_failure_marks_incomplete(ctx):
 
 def _write(d: Path, data: dict) -> Path:
     p = Path(d) / "fake_err.json"
-    p.write_text(json.dumps(data))
+    p.write_text(json.dumps(data), encoding="utf-8")
     return p
 
 
@@ -178,7 +178,7 @@ def test_security_verifier_prompt_contains_finding(ctx):
 def test_pipeline_e2e_report_has_trace(repo):
     opts = ReviewOptions(repo_root=repo, base="main")
     run, paths = run_review(opts, backend=FakeBackend.from_file(FIXTURES / "security.json"), gh_runner=no_gh)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "SQL injection via f-string query on customer lookup" in md
     assert "Trace:" in md
     assert "  1. app/api.py:4 — customer_id arrives from the request query string" in md

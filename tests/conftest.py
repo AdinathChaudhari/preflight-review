@@ -23,7 +23,8 @@ _ENV = {
 
 def _git(repo: Path, *args: str) -> str:
     proc = subprocess.run(
-        ["git", *args], cwd=repo, env=_ENV, capture_output=True, text=True, check=True
+        ["git", *args], cwd=repo, env=_ENV, capture_output=True, text=True, encoding="utf-8",
+        check=True,
     )
     return proc.stdout
 
@@ -31,7 +32,9 @@ def _git(repo: Path, *args: str) -> str:
 def write(repo: Path, path: str, text: str) -> None:
     target = Path(repo) / path
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text)
+    # newline="": the bytes are the text on every platform, so test repos hold LF files on
+    # Windows too and assertions on file text and blobs mean the same thing there.
+    target.write_text(text, encoding="utf-8", newline="")
 
 
 def commit(repo: Path, files: dict[str, str], msg: str) -> str:

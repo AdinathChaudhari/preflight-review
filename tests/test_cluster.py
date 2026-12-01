@@ -274,7 +274,7 @@ def test_ungated_lens_finding_on_runbook_still_dropped():
 
 def test_changed_doc_line_citing_unchanged_repo_file_kept(tmp_path):
     # New README text contradicts an unchanged config file: doc-code drift introduced here.
-    (tmp_path / "settings.toml").write_text("port = 8080\n")
+    (tmp_path / "settings.toml").write_text("port = 8080\n", encoding="utf-8")
     f = mk(file="README.md", s=3, e=3, title="README gives the wrong port",
            evidence=[Evidence("README.md", 3, "listens on 9000"),
                      Evidence("settings.toml", 1, "port = 8080")])
@@ -287,7 +287,7 @@ def test_changed_doc_line_citing_unchanged_repo_file_kept(tmp_path):
 
 
 def test_unchanged_doc_line_or_missing_cited_file_still_dropped(tmp_path):
-    (tmp_path / "settings.toml").write_text("port = 8080\n")
+    (tmp_path / "settings.toml").write_text("port = 8080\n", encoding="utf-8")
     sc = dataclasses.replace(scope_of(_fc("README.md", added=5)), repo_root=tmp_path)
     old_line = mk(file="README.md", s=40, e=40,
                   evidence=[Evidence("settings.toml", 1, "port = 8080")])

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from pathlib import Path
+
+from preflight_review.proc import run_text
 
 
 def slugify_branch(name: str) -> str:
@@ -15,7 +16,7 @@ def slugify_branch(name: str) -> str:
     return slug.strip("-")
 
 
-def pr_label(repo_root: Path, branch: str | None, gh_runner=subprocess.run) -> str:
+def pr_label(repo_root: Path, branch: str | None, gh_runner=run_text) -> str:
     """`PR07` when the branch has an open PR, else `PR-<branch-slug>`."""
     if branch is None:
         return "PR-detached"
@@ -24,7 +25,6 @@ def pr_label(repo_root: Path, branch: str | None, gh_runner=subprocess.run) -> s
             ["gh", "pr", "view", "--json", "number,state"],
             cwd=repo_root,
             capture_output=True,
-            text=True,
             timeout=10,
         )
         if proc.returncode != 0:

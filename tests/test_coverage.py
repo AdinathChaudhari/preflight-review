@@ -82,7 +82,7 @@ def test_large_diff_is_fully_covered(big_repo):
         assert fc.path in system, fc.path
     for i in range(0, 300, 12):
         assert f"changed_marker_{i:03d}" in system
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert f"reviewed {m}/{m}" in md
     assert "## Not reviewed (0)" in md
     assert run.not_reviewed == []
@@ -110,7 +110,7 @@ def test_budget_exhaustion_marks_rest_not_reviewed(big_repo):
     assert run.not_reviewed
     assert all("run budget exhausted" in reason for _p, reason in run.not_reviewed)
     assert any(p == BIG and reason.startswith("partially reviewed") for p, reason in run.not_reviewed)  # riskiest file goes first
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     k = len(run.not_reviewed)
     assert f"## Not reviewed ({k})" in md
     for p, _r in run.not_reviewed:
@@ -118,14 +118,14 @@ def test_budget_exhaustion_marks_rest_not_reviewed(big_repo):
     n_rev = len(run.reviewed_paths)
     assert n_rev < m and n_rev + k == m
     assert f"reviewed {n_rev}/{m}" in md
-    data = json.loads(paths["json"].read_text())
+    data = json.loads(paths["json"].read_text(encoding="utf-8"))
     assert data["scope"]["not_reviewed"]
     assert data["outcome"] == "incomplete"
 
 
 def test_cli_budget_exhaustion_exits_1(big_repo, monkeypatch, tmp_path, capsys):
     resp = tmp_path / "resp.json"
-    resp.write_text(json.dumps({"__default__": EMPTY}))
+    resp.write_text(json.dumps({"__default__": EMPTY}), encoding="utf-8")
     monkeypatch.chdir(big_repo)
     monkeypatch.setenv("PREFLIGHT_FAKE_RESPONSES", str(resp))
     monkeypatch.setattr(
@@ -174,7 +174,14 @@ def test_shallow_lens_is_retried_and_noted_in_run_section(small_repo):
     assert [c.role for c in be.calls].count("finder:correctness") == 2
     note = next(n for n in run.notes if n.startswith("shallow lens: correctness"))
     assert "retry was also shallow" in note
-    assert "- Note: shallow lens: correctness" in paths["md"].read_text()
+    assert "- Note: shallow lens: correctness" in paths["md"].read_text(encoding="utf-8")
+
+
+def test_stale_install_note_is_in_run_section(small_repo, monkeypatch):
+    monkeypatch.setattr(pipeline, "stale_note", lambda: "preflight-review 1.3.0 is 4 commits behind")
+    run, paths = review(small_repo, FakeBackend(default=EMPTY))
+    assert "preflight-review 1.3.0 is 4 commits behind" in run.notes
+    assert "- Note: preflight-review 1.3.0 is 4 commits behind" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_incomplete_run_is_not_reused(big_repo):
@@ -221,7 +228,7 @@ def test_previously_reported_line_has_title_and_location(tmp_path, monkeypatch):
     f = first.policy.report[0]
     commit(r, {"app/service.py": SERVICE_BAD + "\n\ndef extra():\n    return 1\n"}, "more")
     run, paths = review(r, be(), incremental=True)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     line = next(ln for ln in md.splitlines() if f.stable_id in ln and "—" in ln)
     assert f.title in line and f"{f.file}:" in line
     assert re.search(rf"{re.escape(f.file)}:\d+", line)

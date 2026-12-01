@@ -8,11 +8,11 @@ allowed-tools: "Bash(preflight-review *), Bash(preflight *), Bash(uv tool *), Ba
 
 # preflight
 
-requires: preflight-review >= 1.1.0
+requires: preflight-review >= 1.3.0
 
 Report-only review of the current branch. Arguments: `$ARGUMENTS`.
 
-1. Run `preflight-review version --json`. If the command is missing or the version is below 1.1.0, run `uv tool install --force git+https://github.com/AdinathChaudhari/preflight-review`.
+1. Run `preflight-review version --json`. If the command is missing or the version is below 1.3.0, run `uv tool install --force git+https://github.com/AdinathChaudhari/preflight-review`.
 2. If `.preflight/config.yaml` is missing, run `preflight-review init`.
 3. Run `preflight-review review $ARGUMENTS --json`, passing the user's arguments through unchanged. The default `--mode auto` runs a deep review when a crucial path changed (migrations, auth, secrets, CI/deploy, prompts, scoring/billing; tests, eval cases, fixtures and docs never count) and a standard one otherwise, per packet: only packets holding a crucial file go deep. Reviews are incremental by default: file changes already reviewed under the same prompts are skipped and listed under "Reviewed earlier"; pass `--full` only if the user asks to review everything again. A started review is never stopped for cost. Pass `--mode quick` or `--budget-usd N` only if the user asked for a faster or capped run, and never add `--yes` yourself. Capture the `.md` report path and the `outcome` from the JSON line.
 4. If `outcome` is `not_started`, no model was called: the estimate was above `confirm_above_usd` and this skill has no terminal for the depth menu. Read the report and show the user its per-depth table (quick, standard, deep: estimated USD, calls and minutes each) and the command it lists for each (`--mode quick|standard|deep --yes`). Ask which depth they want, and re-run `/preflight` with that `--mode <depth> --yes` only after they choose. Stop there until they do.

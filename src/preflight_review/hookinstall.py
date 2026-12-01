@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
+import sys
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
 from preflight_review.errors import PreflightError
+from preflight_review.proc import run_text
 
 HOOK_MARKER = "# preflight-review pre-push hook v1"
 CHAINED_NAME = "pre-push.pre-preflight"
@@ -20,9 +21,7 @@ class HookResult:
 
 
 def _git(repo_root: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", *args], cwd=repo_root, capture_output=True, text=True
-    )
+    proc = run_text(["git", *args], cwd=repo_root, capture_output=True)
     return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
@@ -49,6 +48,12 @@ def _has_marker(path: Path) -> bool:
 
 
 def install_hook(repo_root: Path, force: bool = False) -> HookResult:
+    if sys.platform == "win32":
+        # The hook is a bash script and has never been tested on Windows, so it is not offered there.
+        raise PreflightError(
+            "install-hook is not supported on Windows (the pre-push hook is a bash script); "
+            "run `preflight-review review` by hand instead"
+        )
     hdir = hooks_dir(repo_root)
     hdir.mkdir(parents=True, exist_ok=True)
     target = hdir / "pre-push"

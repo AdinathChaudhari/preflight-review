@@ -93,11 +93,11 @@ def test_put_get_save_roundtrip(tmp_path):
 def test_corrupt_or_non_dict_loads_empty(tmp_path):
     c = ReviewedCache(tmp_path)
     c.path.parent.mkdir(parents=True)
-    c.path.write_text("{not json")
+    c.path.write_text("{not json", encoding="utf-8")
     assert c.get("k") is None
-    c.path.write_text("[1,2]")
+    c.path.write_text("[1,2]", encoding="utf-8")
     assert ReviewedCache(tmp_path).get("k") is None
-    c.path.write_text(json.dumps({"k": 5}))
+    c.path.write_text(json.dumps({"k": 5}), encoding="utf-8")
     assert ReviewedCache(tmp_path).get("k") is None
 
 
@@ -133,7 +133,7 @@ def test_concurrent_puts(tmp_path):
 # --- git blobs ---
 
 def _git(repo, *a):
-    return subprocess.run(["git", *a], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(["git", *a], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
 def test_blob_shas_match_git(tmp_path):

@@ -18,6 +18,7 @@ def no_real_subprocess(monkeypatch):
 
 
 SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}}
+SYS_FILE = "/tmp/preflight-system-test.txt"
 
 
 def make_req(tmp_path, **kw):
@@ -81,12 +82,12 @@ def cp(obj_or_str, code=0, stderr=""):
 
 def test_build_argv_exact(tmp_path):
     req = make_req(tmp_path, max_turns=4, max_budget_usd=0.5)
-    argv = CliBackend().build_argv(req)
+    argv = CliBackend().build_argv(req, SYS_FILE)
     assert argv == [
         "claude", "-p", "--model", "sonnet", "--output-format", "json",
         "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
         "--max-turns", "4", "--max-budget-usd", "0.50",
-        "--setting-sources", "", "--system-prompt", "SYS",
+        "--setting-sources", "", "--system-prompt-file", SYS_FILE,
         "--no-session-persistence", "--permission-mode", "dontAsk",
         "--strict-mcp-config", "--disable-slash-commands",
         "--tools", "Read,Grep,Glob",
@@ -94,15 +95,15 @@ def test_build_argv_exact(tmp_path):
 
 
 def test_no_budget_or_effort_flags_by_default(tmp_path):
-    argv = CliBackend().build_argv(make_req(tmp_path))
+    argv = CliBackend().build_argv(make_req(tmp_path), SYS_FILE)
     assert "--max-budget-usd" not in argv and "--effort" not in argv
 
 
 def test_effort_flag_follows_max_turns(tmp_path):
-    argv = CliBackend().build_argv(make_req(tmp_path, max_turns=3, max_budget_usd=1.0, effort="high"))
+    argv = CliBackend().build_argv(make_req(tmp_path, max_turns=3, max_budget_usd=1.0, effort="high"), SYS_FILE)
     i = argv.index("--max-turns")
     assert argv[i:i + 6] == ["--max-turns", "3", "--max-budget-usd", "1.00", "--effort", "high"]
-    argv = CliBackend().build_argv(make_req(tmp_path, max_turns=3, effort="max"))
+    argv = CliBackend().build_argv(make_req(tmp_path, max_turns=3, effort="max"), SYS_FILE)
     i = argv.index("--max-turns")
     assert argv[i:i + 4] == ["--max-turns", "3", "--effort", "max"]
 
@@ -117,15 +118,16 @@ def test_timeout_default_and_override(tmp_path):
 
 
 def test_tools_last_and_forbidden_flags(tmp_path):
-    argv = CliBackend().build_argv(make_req(tmp_path))
+    argv = CliBackend().build_argv(make_req(tmp_path), SYS_FILE)
     assert argv[-2:] == ["--tools", "Read,Grep,Glob"]
     assert "--bare" not in argv
-    assert "--system-prompt-file" not in argv
+    assert "--system-prompt" not in argv
+    assert argv[argv.index("--system-prompt-file") + 1] == SYS_FILE
     assert '{"type":"object"' in argv[argv.index("--json-schema") + 1]
 
 
 def test_empty_tools(tmp_path):
-    argv = CliBackend().build_argv(make_req(tmp_path, tools=[]))
+    argv = CliBackend().build_argv(make_req(tmp_path, tools=[]), SYS_FILE)
     assert argv[-2:] == ["--tools", ""]
 
 

@@ -16,11 +16,14 @@ PROG = "preflight-review"
 
 
 def prompts_sha() -> str:
+    from preflight_review import prompts
+
     d = Path(__file__).parent / "prompts"
-    h = hashlib.sha1()
+    h = hashlib.sha1(usedforsecurity=False)  # a fingerprint, not a security boundary
     if d.is_dir():
         for p in sorted(d.glob("*.md")):
-            h.update(p.read_bytes())
+            # The loader's bytes, so a CRLF checkout fingerprints like an LF one.
+            h.update(prompts._prompt_bytes(p.stem))
     return h.hexdigest()
 
 
@@ -341,6 +344,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The summary line contains "→" and findings carry any text from the diff. A Windows
+    # console's code page cannot encode all of it, and the print raised after the report was
+    # written. Done once here so every command is covered.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

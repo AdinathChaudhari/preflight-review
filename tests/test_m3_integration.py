@@ -39,7 +39,7 @@ def test_companion_e2e(tmp_path):
     branch(repo, "feature/calc")
     commit(repo, {"app/calc.py": "X = 99\n"}, "calc only")
     run, paths = review(repo, FakeBackend(default=EMPTY))
-    assert "tests/test_calc.py usually changes with app/calc.py" in paths["md"].read_text()
+    assert "tests/test_calc.py usually changes with app/calc.py" in paths["md"].read_text(encoding="utf-8")
     found = [f for f in run.policy.report if f.source == "cochange"]
     assert len(found) == 1
     assert found[0].lane == Lane.nitpick and found[0].verdict == Verdict.SKIPPED
@@ -74,10 +74,10 @@ def test_respond_learn_then_previously_reported(tmp_path, monkeypatch):
     repo = make_repo(tmp_path, {"app/service.py": SERVICE_BASE})
     branch(repo, "feature/x")
     commit(repo, {"app/service.py": SERVICE_BAD}, "change service")
-    data = json.loads((FIXTURES / "run1.json").read_text())
+    data = json.loads((FIXTURES / "run1.json").read_text(encoding="utf-8"))
     data["__default__"] = EMPTY
     fx = tmp_path / "run1_default.json"
-    fx.write_text(json.dumps(data))
+    fx.write_text(json.dumps(data), encoding="utf-8")
 
     first, _ = review(repo, FakeBackend.from_file(fx))
     sid = first.policy.report[0].stable_id
@@ -86,14 +86,14 @@ def test_respond_learn_then_previously_reported(tmp_path, monkeypatch):
     assert cli.main(["respond", "F1", "wrong", "by design", "--learn"]) == 0
     st = load_state(repo).branches["feature/x"]
     assert st.findings[sid].status == "dismissed"
-    learnings = (repo / ".preflight" / "learnings.md").read_text()
+    learnings = (repo / ".preflight" / "learnings.md").read_text(encoding="utf-8")
     assert "- id: L1 · date: " in learnings
     assert "path: app/** · from: F1 (" in learnings
 
     run, paths = review(repo, FakeBackend.from_file(fx), full=True)
     assert (sid, "dismissed") in [(s, t) for s, t in run.policy.previously_reported]
     assert all(f.stable_id != sid for f in run.policy.report)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "Previously reported" in md and f"- {sid}: dismissed" in md
 
 
@@ -108,7 +108,7 @@ def test_security_lane_report_has_trace(tmp_path):
     )
     commit(repo, {"app/api.py": bad}, "add lookup")
     _, paths = review(repo, FakeBackend.from_file(FIXTURES / "security.json"))
-    assert "Trace:" in paths["md"].read_text()
+    assert "Trace:" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_all_prompt_shas_cover_prompt_names():

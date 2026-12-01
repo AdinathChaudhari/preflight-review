@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from preflight_review.errors import GitError, SchemaError
 from preflight_review.evaluation.score import GoldenItem
+from preflight_review.proc import run_text
 
 TARGET = "app/target.py"
 
@@ -49,7 +49,7 @@ class SeededCase:
 
 def _read(path: Path) -> str:
     try:
-        return path.read_text()
+        return path.read_text(encoding="utf-8")
     except OSError as exc:
         raise SchemaError(f"seeded case file missing: {path}") from exc
 
@@ -83,7 +83,7 @@ def _seed_path(rel: Path) -> str:
 
 def _read_tree(root: Path) -> dict[str, str]:
     return {
-        _seed_path(p.relative_to(root)): p.read_text()
+        _seed_path(p.relative_to(root)): p.read_text(encoding="utf-8")
         for p in sorted(root.rglob("*")) if p.is_file()
     }
 
@@ -94,7 +94,7 @@ def _read_meta_file(d: Path) -> str:
     if not meta.is_file():
         return TARGET
     try:
-        raw = json.loads(meta.read_text())
+        raw = json.loads(meta.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise SchemaError(f"{d.name}/meta.json: invalid JSON: {exc}") from exc
     value = raw.get("file") if isinstance(raw, dict) else None
@@ -170,7 +170,7 @@ def _git(repo: Path, *args: str) -> str:
         "-c", f"core.hooksPath={os.devnull}", *args,
     ]
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env=env)
+    proc = run_text(cmd, cwd=repo, capture_output=True, env=env)
     if proc.returncode != 0:
         raise GitError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.stdout
@@ -183,7 +183,7 @@ def _write(repo: Path, files: dict[str, str]) -> None:
         if not target.resolve().is_relative_to(root):
             raise SchemaError(f"seed path {rel!r} resolves outside the seed repo")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
+        target.write_text(text, encoding="utf-8")
         if text.startswith("#!"):  # a seed script is run as ./script, so commit it executable
             target.chmod(0o755)
 

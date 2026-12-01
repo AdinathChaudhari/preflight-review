@@ -38,7 +38,7 @@ def test_no_temp_files_left(tmp_path):
 def test_corrupt_json(tmp_path):
     p = tmp_path / STATE_PATH
     p.parent.mkdir(parents=True)
-    p.write_text("{not json")
+    p.write_text("{not json", encoding="utf-8")
     with pytest.raises(StateError):
         load_state(tmp_path)
 
@@ -46,7 +46,7 @@ def test_corrupt_json(tmp_path):
 def test_wrong_version(tmp_path):
     p = tmp_path / STATE_PATH
     p.parent.mkdir(parents=True)
-    p.write_text('{"version": 7, "branches": {}}')
+    p.write_text('{"version": 7, "branches": {}}', encoding="utf-8")
     with pytest.raises(StateError):
         load_state(tmp_path)
 
@@ -58,10 +58,10 @@ def test_finding_state_new_fields_round_trip_and_legacy(tmp_path):
     assert load_state(tmp_path) == s
     p = tmp_path / STATE_PATH
     import json as _j
-    data = _j.loads(p.read_text())
+    data = _j.loads(p.read_text(encoding="utf-8"))
     del data["branches"]["b"]["findings"]["x"]["title"]
     del data["branches"]["b"]["findings"]["x"]["file"]
     del data["branches"]["b"]["findings"]["x"]["start_line"]
-    p.write_text(_j.dumps(data))
+    p.write_text(_j.dumps(data), encoding="utf-8")
     fs = load_state(tmp_path).branches["b"].findings["x"]
     assert fs.title is None and fs.file is None and fs.start_line is None

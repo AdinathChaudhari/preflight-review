@@ -189,6 +189,7 @@ class Config:
     )
     path_instructions: list[PathInstruction] = field(default_factory=list)
     docs_review: str = "auto"  # auto | on | off (see DOCS_REVIEW_VALUES)
+    backup_copies: str = "skip"  # skip | review (see BACKUP_COPIES_VALUES)
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     lenses: list[str] = field(
         default_factory=lambda: [
@@ -224,6 +225,12 @@ class Config:
 # lines; "off" skips model stages for docs-only diffs (the 1.0 behaviour).
 DOCS_REVIEW_VALUES = ("auto", "on", "off")
 
+# backup_copies: "skip" keeps an added file that is a byte-for-byte copy of base content
+# another path in the diff changes or removes (an archive/ backup) out of the model stages;
+# the deterministic tools still scan it and the report lists it. "review" treats it like
+# any added file.
+BACKUP_COPIES_VALUES = ("skip", "review")
+
 # auto resolves once per run, before any model call: deep when a changed path matches
 # `auto.deep_paths` (tests, eval cases, fixtures and docs never count; depth.py), else
 # standard. An explicit mode always wins.
@@ -241,7 +248,7 @@ budget_usd: null             # e.g. 5.0 caps the run (and each call); null = no 
 confirm_above_usd: 5         # above this, offer a depth menu first; no TTY: not started
 call_timeout_s: 1500         # wall-clock limit per claude -p call (a lane past 25 min is hung)
 max_rounds: 3                # advisory: past this round the report suggests a step back
-verify_cmd: null             # e.g. ".venv/bin/python -m pytest -q -x"
+verify_cmd: null             # e.g. "python -m pytest -q -x"; shown to the agent, never run by preflight, so no shell or argv rules apply
 rules_file: .preflight/RULES.md
 guidelines:
   discover: true             # CLAUDE.md, AGENTS.md, .claude/rules
@@ -254,6 +261,7 @@ path_filters:
   - "!**/__pycache__/**"
 path_instructions: []        # - {path: "migrations/**", instructions: "..."}
 docs_review: auto            # auto | on | off: review docs-only diffs; off skips them
+backup_copies: skip          # skip | review: skip added byte-copies of changed or removed base files (archive/ backups)
 tools:
   ruff:
     select: [B, S, F, E9, RUF]
@@ -429,6 +437,11 @@ def config_from_dict(d: dict[str, Any] | None) -> Config:
         raise ConfigError(
             f"docs_review: expected one of {', '.join(DOCS_REVIEW_VALUES)}, got {cfg.docs_review!r}"
         )
+    if cfg.backup_copies not in BACKUP_COPIES_VALUES:
+        raise ConfigError(
+            f"backup_copies: expected one of {', '.join(BACKUP_COPIES_VALUES)}, "
+            f"got {cfg.backup_copies!r}"
+        )
     for f in dataclasses.fields(cfg.packet_tokens):
         v = getattr(cfg.packet_tokens, f.name)
         if v < MIN_PACKET_TOKENS:
@@ -461,7 +474,10 @@ def load_config(repo_root: Path, base_ref: str | None, git: Any = gitutil) -> Co
         text = git.show_file(resolved, CONFIG_PATH, repo_root)
     else:
         p = Path(repo_root) / CONFIG_PATH
-        text = p.read_text() if p.exists() else None
+        try:
+            text = p.read_text(encoding="utf-8") if p.exists() else None
+        except UnicodeDecodeError as exc:
+            raise ConfigError(f"{CONFIG_PATH} is not valid UTF-8: {exc}") from exc
     if text is None:
         return Config()
     try:
@@ -518,11 +534,12 @@ def worktree_config_diff(root: Path, base_ref: str) -> list[str]:
     try:
         base_text = gitutil.show_file(base_ref, CONFIG_PATH, Path(root))
         p = Path(root) / CONFIG_PATH
-        work_text = p.read_text() if p.exists() else None
+        work_text = p.read_text(encoding="utf-8") if p.exists() else None
         if base_text is None or work_text is None:
             return []
         base, work = yaml.safe_load(base_text), yaml.safe_load(work_text)
-    except (GitError, OSError, yaml.YAMLError):
+    except (GitError, OSError, UnicodeDecodeError, yaml.YAMLError):
+        # A note about config drift must never abort the review, whatever the file holds.
         return []
     if not isinstance(base, dict) or not isinstance(work, dict):
         return []

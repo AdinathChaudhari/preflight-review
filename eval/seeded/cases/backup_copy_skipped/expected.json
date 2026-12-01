@@ -1,0 +1,4 @@
+[
+  {"line_start": 8, "line_end": 8, "category": "correctness", "severity": "major", "description": "apply_discount no longer divides percent by 100, but its docstring and checkout_total pass 0-100, so a 10 percent discount gives a negative price."},
+  {"file": "archive/2026-12-01/_INDEX.md", "line_start": 3, "line_end": 4, "category": "correctness", "severity": "minor", "description": "The index says the live app/pricing.py still divides percent by 100, but the same diff removed the division, so the live file and the archived copy now behave differently."}
+]

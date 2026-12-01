@@ -13,7 +13,7 @@ from preflight_review.scope import (
     resolve_scope,
 )
 
-from .conftest import branch, commit, make_repo, write
+from .conftest import _git, branch, commit, make_repo, write
 
 TEN = "".join(f"line{i}\n" for i in range(1, 11))
 
@@ -254,3 +254,163 @@ def test_docs_only_skip_follows_docs_review(tmp_path):
     lock = _feature(tmp_path / "b")
     commit(lock, {"uv.lock": "l\n", "LICENSE-MIT": "l\n", "requirements.txt": "x==1\n"}, "l")
     assert docs_only_skip(resolve_scope(lock, "main"), "auto") is True  # no prose to review
+
+
+# ----------------------------------------------------------------- backup copies
+
+
+def _copies(scope):
+    return {f.path: f.copy_of for f in scope.backup_copies}
+
+
+def test_copy_of_a_modified_file_is_a_backup_copy(tmp_path):
+    repo = _feature(tmp_path)
+    commit(repo, {"a.py": TEN.replace("line5", "LINE5"), "archive/2026-12-01/a.py": TEN}, "x")
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert _copies(s) == {"archive/2026-12-01/a.py": "a.py"}
+    assert [f.path for f in s.files] == ["a.py"]
+    assert s.backup_copies[0].added_lines == 10  # still a full FileChange, for the tools
+    # committed-only reviews take the new blob from HEAD, not the worktree
+    s = resolve_scope(repo, "main", include_worktree=False, backup_copies="skip")
+    assert _copies(s) == {"archive/2026-12-01/a.py": "a.py"}
+
+
+def test_untracked_copy_of_a_modified_file_is_a_backup_copy(tmp_path):
+    repo = _feature(tmp_path)
+    commit(repo, {"a.py": TEN.replace("line5", "LINE5")}, "edit")
+    write(repo, "archive/a.py", TEN)
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert _copies(s) == {"archive/a.py": "a.py"}
+    assert "archive/a.py" in s.untracked and "archive/a.py" not in _by_path(s)
+
+
+def test_copy_of_a_deleted_original_is_reviewed(tmp_path):
+    repo = _feature(tmp_path)
+    (repo / "a.py").unlink()
+    write(repo, "archive/a.py", TEN)  # not committed: git sees a delete plus a new file
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    # Unstaged, a move and an archive-then-delete look the same; once staged both are a rename,
+    # which is reviewed. Skipping here could hide the only live copy of the file.
+    assert s.backup_copies == []
+    assert _by_path(s)["a.py"].status == "D" and "archive/a.py" in _by_path(s)
+
+
+def test_uncommitted_move_keeps_the_moved_file_reviewed(tmp_path):
+    repo = _feature(tmp_path, {"a.py": TEN, "use.py": "import a\n"})
+    write(repo, "pkg/a.py", TEN)
+    (repo / "a.py").unlink()
+    write(repo, "use.py", "from pkg import a\n")
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert s.backup_copies == []
+    assert {p: f.status for p, f in _by_path(s).items()} == {
+        "a.py": "D", "use.py": "M", "pkg/a.py": "A",
+    }
+
+
+def test_second_copy_of_a_moved_original_is_reviewed(tmp_path):
+    repo = _feature(tmp_path)
+    (repo / "a.py").unlink()
+    commit(repo, {"archive/one/a.py": TEN, "pkg/a.py": TEN}, "move and copy")
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    # git pairs one of the two as the rename, by its own heuristics, so the other may be the
+    # live file; neither is skipped while the original path is gone.
+    (renamed,) = [f for f in s.files if f.status == "R"]
+    assert renamed.old_path == "a.py"
+    assert s.backup_copies == [] and len(s.files) == 2
+
+
+def test_pure_rename_is_not_a_backup_copy(tmp_path):
+    repo = _feature(tmp_path)
+    (repo / "a.py").unlink()
+    commit(repo, {"b.py": TEN}, "rename")
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert s.backup_copies == []
+    assert _by_path(s)["b.py"].status == "R"
+
+
+def test_crlf_worktree_copy_matches_the_lf_base_blob(tmp_path):
+    # Git for Windows defaults to core.autocrlf=true: blobs are LF, worktree files CRLF.
+    repo = _feature(tmp_path)
+    _git(repo, "config", "core.autocrlf", "true")
+    crlf = TEN.replace("\n", "\r\n").encode()
+    (repo / "a.py").write_bytes(crlf.replace(b"line5", b"LINE5"))
+    (repo / "archive").mkdir()
+    (repo / "archive/a.py").write_bytes(crlf)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "archive and edit")
+    (repo / "archive/b.py").write_bytes(crlf)  # an untracked copy too
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert _copies(s) == {"archive/a.py": "a.py", "archive/b.py": "a.py"}
+    s = resolve_scope(repo, "main", include_worktree=False, backup_copies="skip")
+    assert _copies(s) == {"archive/a.py": "a.py"}
+
+
+def test_copy_of_an_unchanged_file_is_reviewed(tmp_path):
+    repo = _feature(tmp_path)
+    commit(repo, {"README.md": "hello\n", "archive/a.py": TEN}, "x")  # a.py itself untouched
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert s.backup_copies == []
+    assert set(_by_path(s)) == {"README.md", "archive/a.py"}
+
+
+def test_edited_copy_is_reviewed(tmp_path):
+    repo = _feature(tmp_path)
+    commit(repo, {"a.py": TEN.replace("line5", "LINE5"), "archive/a.py": TEN + "extra\n"}, "x")
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert s.backup_copies == [] and "archive/a.py" in _by_path(s)
+
+
+@pytest.mark.parametrize("kwargs", [{"backup_copies": "review"}, {}])  # {} is the default
+def test_backup_copies_review_marks_nothing(tmp_path, kwargs):
+    repo = _feature(tmp_path)
+    commit(repo, {"a.py": TEN.replace("line5", "LINE5"), "archive/a.py": TEN}, "x")
+    s = resolve_scope(repo, "main", **kwargs)
+    assert s.backup_copies == []
+    assert set(_by_path(s)) == {"a.py", "archive/a.py"}
+    assert all(f.copy_of is None for f in s.files)
+
+
+def test_empty_new_file_is_not_a_copy_of_an_empty_base_file(tmp_path):
+    repo = _feature(tmp_path, {"pkg/__init__.py": "", "a.py": TEN})
+    commit(repo, {"pkg/__init__.py": "x = 1\n", "pkg2/__init__.py": ""}, "x")
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert s.backup_copies == [] and "pkg2/__init__.py" in _by_path(s)
+
+
+def test_archive_index_matches_no_base_blob_and_stays_reviewed(tmp_path):
+    repo = _feature(tmp_path)
+    commit(
+        repo,
+        {
+            "a.py": TEN.replace("line5", "LINE5"),
+            "archive/2026-12-01/a.py": TEN,
+            "archive/2026-12-01/_INDEX.md": "# Archive\n\n- a.py: identical to the live file\n",
+        },
+        "x",
+    )
+    s = resolve_scope(repo, "main", backup_copies="skip")
+    assert _copies(s) == {"archive/2026-12-01/a.py": "a.py"}
+    assert "archive/2026-12-01/_INDEX.md" in _by_path(s)
+
+
+def test_copy_hash_is_unchanged_by_the_split(tmp_path):
+    repo = _feature(tmp_path)
+    commit(repo, {"a.py": TEN.replace("line5", "LINE5"), "archive/a.py": TEN}, "x")
+    assert (
+        resolve_scope(repo, "main", backup_copies="skip").diff_hash
+        == resolve_scope(repo, "main", backup_copies="review").diff_hash
+    )
+
+
+def test_hash_object_answer_of_the_wrong_length_leaves_every_path_unknown(tmp_path, monkeypatch):
+    import subprocess
+
+    from preflight_review import gitutil
+
+    repo = make_repo(tmp_path, {"a.txt": "a\n", "b.txt": "b\n"})
+
+    def short_answer(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"0" * 40 + b"\n", stderr=b"")
+
+    monkeypatch.setattr(gitutil, "run_bytes", short_answer)
+    assert gitutil.worktree_blob_shas(repo, ["a.txt", "b.txt"]) == {"a.txt": None, "b.txt": None}

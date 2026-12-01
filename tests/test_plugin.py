@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -15,23 +16,23 @@ README = ROOT / "README.md"
 
 
 def _skill_parts() -> tuple[dict, str]:
-    parts = SKILL.read_text().split("---\n", 2)
+    parts = SKILL.read_text(encoding="utf-8").split("---\n", 2)
     return yaml.safe_load(parts[1]), parts[2]
 
 
 def test_json_files_parse():
-    json.loads(PLUGIN.read_text())
-    json.loads(MARKET.read_text())
+    json.loads(PLUGIN.read_text(encoding="utf-8"))
+    json.loads(MARKET.read_text(encoding="utf-8"))
 
 
 def test_plugin_json_fields():
-    d = json.loads(PLUGIN.read_text())
+    d = json.loads(PLUGIN.read_text(encoding="utf-8"))
     assert d["name"] == "preflight"
     assert d["version"] and d["description"] and d["skills"]
 
 
 def test_marketplace_json_fields():
-    d = json.loads(MARKET.read_text())
+    d = json.loads(MARKET.read_text(encoding="utf-8"))
     assert d["name"] and d["owner"]["name"]
     assert d["plugins"][0]["name"] == "preflight"
     assert d["plugins"][0]["source"]
@@ -60,12 +61,23 @@ def test_skill_body_has_no_fix_loop():
     _, body = _skill_parts()
     assert "Edit(" not in body
     assert "fix loop" not in body.lower()
-    assert "Edit(" not in SKILL.read_text()
+    assert "Edit(" not in SKILL.read_text(encoding="utf-8")
 
 
 def test_readme_report_filename_contract():
     # README states the contract; docs/reference.md carries the worked examples.
-    assert "<repo>-PR<##>-preflight-review-<##>.md" in README.read_text()
-    reference = (ROOT / "docs" / "reference.md").read_text()
+    assert "<repo>-PR<##>-preflight-review-<##>.md" in README.read_text(encoding="utf-8")
+    reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
     assert "## Report filename" in reference
     assert "example-app-PR07-preflight-review-01.md" in reference
+
+
+def test_versions_agree():
+    from preflight_review import __version__
+
+    plugin = json.loads(PLUGIN.read_text(encoding="utf-8"))["version"]
+    market = json.loads(MARKET.read_text(encoding="utf-8"))["plugins"][0]["version"]
+    _, body = _skill_parts()
+    floor = re.search(r"below (\d+\.\d+\.\d+)", body).group(1)
+    requires = re.search(r"requires: preflight-review >= (\d+\.\d+\.\d+)", SKILL.read_text(encoding="utf-8")).group(1)
+    assert __version__ == plugin == market == floor == requires

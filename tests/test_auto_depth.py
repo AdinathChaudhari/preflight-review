@@ -149,12 +149,12 @@ def test_auto_runs_standard_without_crucial_paths(tmp_path):
     assert run.config.mode == "auto" and run.outcome == "complete"
     assert set(run.batch_modes.values()) == {"standard"}
     assert not any(c.role.startswith("sweep") for c in be.calls)
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert manifest["mode_requested"] == "auto" and manifest["mode_resolved"] == "standard"
     assert manifest["crucial_paths"] == [] and manifest["estimate"]["files"] == 1
     assert (
         "Mode: auto -> standard for all 1 packet (no crucial paths changed)"
-        in paths["md"].read_text()
+        in paths["md"].read_text(encoding="utf-8")
     )
 
 
@@ -163,12 +163,12 @@ def test_auto_runs_deep_on_crucial_path(tmp_path):
     run, paths, be = _review(r)
     assert run.config.mode == "auto" and set(run.batch_modes.values()) == {"deep"}
     assert any(c.role.startswith("sweep") for c in be.calls)
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert manifest["mode_resolved"] == "deep"
     assert manifest["crucial_paths"] == ["db/migrations/0015.py"]
     assert (
         "Mode: auto -> deep for all 1 packet (crucial paths: db/migrations/0015.py)"
-        in paths["md"].read_text()
+        in paths["md"].read_text(encoding="utf-8")
     )
 
 
@@ -176,9 +176,9 @@ def test_explicit_mode_wins_over_auto(tmp_path):
     r = _repo(tmp_path, "db/migrations/0015.py")
     run, paths, _ = _review(r, mode="quick")
     assert run.config.mode == "quick" and run.crucial_paths == []
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert manifest["mode_requested"] == "quick" and manifest["mode_resolved"] == "quick"
-    assert "Mode: quick (set explicitly)" in paths["md"].read_text()
+    assert "Mode: quick (set explicitly)" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_config_mode_wins_over_auto(tmp_path):
@@ -193,8 +193,8 @@ def test_manifest_caps_crucial_paths(tmp_path):
     commit(r, {f"db/migrations/{i:04d}.py": CODE for i in range(12)}, "many")
     run, paths, _ = _review(r, yes=True)
     assert len(run.crucial_paths) == 12
-    assert len(json.loads(paths["manifest"].read_text())["crucial_paths"]) == 10
-    assert "+9 more" in paths["md"].read_text()
+    assert len(json.loads(paths["manifest"].read_text(encoding="utf-8"))["crucial_paths"]) == 10
+    assert "+9 more" in paths["md"].read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- estimate gate
@@ -209,13 +209,13 @@ def test_gate_blocks_without_terminal(tmp_path):
     assert be.calls == []
     assert run.outcome == "not_started"
     assert set(run.mode_estimates) == {*MODES, "auto"}
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "Result: not started" in md and "no terminal to choose" in md
     for m in (*MODES, "auto"):
         assert f"preflight-review review --base main --committed-only --mode {m} --yes" in md
         assert f"- {m}: ~$" in md
     assert "Mode: auto (deep for packets with crucial paths: db/migrations/0015.py" in md
-    data = json.loads(paths["json"].read_text())
+    data = json.loads(paths["json"].read_text(encoding="utf-8"))
     assert data["outcome"] == "not_started" and data["manifest"]["estimate"]["usd"] > 0
     assert data["manifest"]["estimate"]["calls"] > 0
     line = summary_line(run, paths)
@@ -269,7 +269,7 @@ def test_menu_enter_runs_the_auto_mode(tmp_path):
     # Under auto the default is option 4: per-packet depth.
     assert lines[4].lstrip().startswith("4) auto") and lines[4].endswith("(auto)")
     assert lines[5].strip() == "5) cancel" and lines[6] == "Choose [4]: "
-    assert "Mode: auto -> deep for all 1 packet (crucial paths" in paths["md"].read_text()
+    assert "Mode: auto -> deep for all 1 packet (crucial paths" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_menu_pick_switches_mode(tmp_path):
@@ -279,15 +279,15 @@ def test_menu_pick_switches_mode(tmp_path):
     assert not any(c.role.startswith("sweep") for c in be.calls)
     assert any("depth chosen at the pre-run menu: quick (was auto)" in n for n in run.notes)
     assert set(run.batch_modes.values()) == {"quick"}
-    assert "Mode: quick (chosen at the pre-run depth menu)" in paths["md"].read_text()
-    assert json.loads(paths["manifest"].read_text())["mode_requested"] == "menu"
+    assert "Mode: quick (chosen at the pre-run depth menu)" in paths["md"].read_text(encoding="utf-8")
+    assert json.loads(paths["manifest"].read_text(encoding="utf-8"))["mode_requested"] == "menu"
 
 
 def test_menu_cancel_does_not_start(tmp_path):
     r = _repo(tmp_path, "app/service.py", LOW)
     run, paths, be = _review(r, choose=lambda menu: "5")  # 4 is auto under auto
     assert run.outcome == "not_started" and be.calls == []
-    assert "cancelled at the menu" in paths["md"].read_text()
+    assert "cancelled at the menu" in paths["md"].read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("answer,expected", [

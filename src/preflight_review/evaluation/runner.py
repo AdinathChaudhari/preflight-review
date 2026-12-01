@@ -17,6 +17,7 @@ from preflight_review.evaluation.seeds import load_seeded_cases, materialise
 from preflight_review.findings import Finding, Lane
 from preflight_review.model import FakeBackend
 from preflight_review.pipeline import ReviewOptions, run_review
+from preflight_review.proc import run_text
 
 EVAL_SETS = ("golden", "seeded", "clean")
 _SAFE_OVERRIDES = {"mode", "budget_usd", "walkthrough", "show_pre_existing"}
@@ -27,7 +28,7 @@ def _no_gh(*args, **kwargs):
 
 
 def _git(repo: Path, *args: str) -> str:
-    proc = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    proc = run_text(["git", *args], cwd=repo, capture_output=True)
     if proc.returncode != 0:
         raise GitError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.stdout
@@ -36,9 +37,9 @@ def _git(repo: Path, *args: str) -> str:
 def shared_clone(src: Path | str, dest: Path, rev: str) -> Path:
     """Clone `src` without touching it (shared objects, no checkout), then check out `rev`."""
     src = Path(src)
-    proc = subprocess.run(
+    proc = run_text(
         ["git", "clone", "-q", "--shared", "--no-checkout", str(src), str(dest)],
-        capture_output=True, text=True,
+        capture_output=True,
     )
     if proc.returncode != 0:
         raise GitError(f"clone of {src} failed: {proc.stderr.strip()}")
@@ -51,12 +52,12 @@ def _make_backend(backend_name: str, case: str | None = None):
         path = os.environ.get("PREFLIGHT_FAKE_RESPONSES")
         if not path:
             return FakeBackend(default={"findings": [], "files_read_outside_packet": []})
-        data = json.loads(Path(path).read_text())
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
         if isinstance(data, dict) and "__per_case__" in data:
             inner = data["__per_case__"].get(case or "", {})
             with tempfile.TemporaryDirectory() as d:
                 p = Path(d) / "case.json"
-                p.write_text(json.dumps(inner))
+                p.write_text(json.dumps(inner), encoding="utf-8")
                 return FakeBackend.from_file(p)
         return FakeBackend.from_file(path)
     if backend_name == "cli":
@@ -96,7 +97,7 @@ def load_clean_cases(path: Path) -> list[dict]:
     cases: list[dict] = []
     if not path.is_file():
         return cases
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -116,7 +117,7 @@ def load_golden_rows(golden_dir: Path) -> list[dict]:
     if not golden_dir.is_dir():
         return rows
     for p in sorted(golden_dir.glob("*.jsonl")):
-        for n, line in enumerate(p.read_text().splitlines(), 1):
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
@@ -344,5 +345,5 @@ def run_eval(
         "cost_usd": _r(cost),
         "path": str(path),
     }
-    path.write_text(json.dumps(result, indent=2) + "\n")
+    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result

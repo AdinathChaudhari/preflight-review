@@ -189,14 +189,15 @@ class BreakerBackend:
     def save(self, run_dir: Path) -> None:
         run_dir.mkdir(parents=True, exist_ok=True)
         (run_dir / CALLS_FILE).write_text(
-            json.dumps(self.successes, indent=2, sort_keys=True, default=str)
+            json.dumps(self.successes, indent=2, sort_keys=True, default=str),
+            encoding="utf-8",
         )
 
 
 def load_calls(run_dir: Path) -> dict[str, list[dict]]:
     """Saved successful calls of a paused run, keyed by call_key (in call order)."""
     try:
-        data = json.loads((run_dir / CALLS_FILE).read_text())
+        data = json.loads((run_dir / CALLS_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     out: dict[str, list[dict]] = {}
