@@ -11,9 +11,9 @@ from tests.conftest import branch, make_repo, write
 def test_ancestor_claude_md_up_to_home_inclusive(tmp_path):
     home = tmp_path / "home"
     (home / "a" / "b").mkdir(parents=True)
-    (home / "CLAUDE.md").write_text("home rules")
-    (home / "a" / "CLAUDE.md").write_text("a rules")
-    (tmp_path / "CLAUDE.md").write_text("ABOVE HOME")
+    (home / "CLAUDE.md").write_text("home rules", encoding="utf-8")
+    (home / "a" / "CLAUDE.md").write_text("a rules", encoding="utf-8")
+    (tmp_path / "CLAUDE.md").write_text("ABOVE HOME", encoding="utf-8")
     repo = make_repo(home / "a" / "b", {"x.py": "x = 1\n"})
     gs = discover_guidelines(repo, ["x.py"], Config(), None, home=home)
     texts = [g.text for g in gs]
@@ -26,7 +26,7 @@ def test_ancestor_claude_md_up_to_home_inclusive(tmp_path):
 def test_repo_outside_home_walks_nothing(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    (tmp_path / "CLAUDE.md").write_text("outside")
+    (tmp_path / "CLAUDE.md").write_text("outside", encoding="utf-8")
     (tmp_path / "other").mkdir()
     repo = make_repo(tmp_path / "other", {"x.py": "x\n"})
     assert discover_guidelines(repo, ["x.py"], Config(), None, home=home) == []
@@ -113,7 +113,7 @@ def test_truncation_marker(tmp_path):
 def test_discover_disabled_and_stable_order(tmp_path):
     home = tmp_path / "home"
     (home / "p").mkdir(parents=True)
-    (home / "CLAUDE.md").write_text("home")
+    (home / "CLAUDE.md").write_text("home", encoding="utf-8")
     repo = make_repo(home / "p", {"CLAUDE.md": "root", "b/CLAUDE.md": "b", "a/CLAUDE.md": "a",
                                   ".preflight/RULES.md": "rules"})
     paths = ["b/x.py", "a/y.py"]

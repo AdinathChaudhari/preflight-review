@@ -48,9 +48,9 @@ def test_append_creates_then_appends(tmp_path):
     l2 = Learning("L2", "2026-11-03", "a/**", "two\nlines", "F1", 1)
     append_learning(tmp_path, l1)
     p = tmp_path / LEARNINGS_PATH
-    assert p.read_text().startswith("# Learnings\n")
+    assert p.read_text(encoding="utf-8").startswith("# Learnings\n")
     append_learning(tmp_path, l2)
-    assert parse_learnings(p.read_text()) == [l1, l2]
+    assert parse_learnings(p.read_text(encoding="utf-8")) == [l1, l2]
 
 
 def test_read_from_base_beats_worktree(tmp_path):

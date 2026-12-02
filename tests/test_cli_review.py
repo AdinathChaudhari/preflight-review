@@ -34,7 +34,7 @@ def repo(tmp_path, monkeypatch):
 
 def test_review_prints_report_path(repo, capsys):
     assert cli.main(["review", "--backend", "fake", "--base", "main"]) == 0
-    out = capsys.readouterr().out
+    out = capsys.readouterr().out.replace("\\", "/")  # the path prints with "\\" on Windows
     assert ".preflight/reviews/" in out and "-preflight-review-01.md" in out
 
 
@@ -70,13 +70,13 @@ def test_review_json_reuse_counts_match_report(repo, capsys):
     assert second["reused"] is True
     assert second["confirmed"] == first["confirmed"]
     assert second["unverified"] == first["unverified"]
-    data = json.loads(Path(second["json"]).read_text())
+    data = json.loads(Path(second["json"]).read_text(encoding="utf-8"))
     assert second["confirmed"] == len(data["findings"])
 
 
 def test_review_incomplete_exits_1(repo, tmp_path, monkeypatch, capsys):
     p = tmp_path / "err.json"
-    p.write_text(json.dumps({"__default__": {"__error__": "down"}}))
+    p.write_text(json.dumps({"__default__": {"__error__": "down"}}), encoding="utf-8")
     monkeypatch.setenv("PREFLIGHT_FAKE_RESPONSES", str(p))
     assert cli.main(["review", "--backend", "fake", "--base", "main"]) == 1
     assert "incomplete" in capsys.readouterr().err
@@ -92,7 +92,7 @@ def test_review_json_stdout_pure_and_summary_on_stderr(repo, capsys):
 
 def test_review_json_incomplete(repo, tmp_path, monkeypatch, capsys):
     p = tmp_path / "err.json"
-    p.write_text(json.dumps({"__default__": {"__error__": "down"}}))
+    p.write_text(json.dumps({"__default__": {"__error__": "down"}}), encoding="utf-8")
     monkeypatch.setenv("PREFLIGHT_FAKE_RESPONSES", str(p))
     assert cli.main(["review", "--backend", "fake", "--base", "main", "--json"]) == 1
     cap = capsys.readouterr()

@@ -245,7 +245,7 @@ def _capture_sgconfig(monkeypatch):
 
     def fake_run(cmd, cwd, timeout=120):
         cfg_path = Path(cmd[cmd.index("-c") + 1])
-        seen["config"] = cfg_path.read_text()
+        seen["config"] = cfg_path.read_text(encoding="utf-8")
         seen["extra"] = sorted(p.name for p in (cfg_path.parent / "extra-rules").glob("*.yml")) \
             if (cfg_path.parent / "extra-rules").is_dir() else []
         return 0, "[]", ""
@@ -260,8 +260,8 @@ def test_astgrep_loads_extra_rule_dir_without_repo_rules(tmp_path, monkeypatch):
     _repo, scope = _scope(tmp_path, {"app.py": "x = 1\n"})
     extra = tmp_path / "rules"
     extra.mkdir()
-    (extra / "a.yml").write_text("id: a\n")
-    (extra / "notes.md").write_text("not a rule\n")
+    (extra / "a.yml").write_text("id: a\n", encoding="utf-8")
+    (extra / "notes.md").write_text("not a rule\n", encoding="utf-8")
     seen = _capture_sgconfig(monkeypatch)
     _, st = run_astgrep(scope, Config(), [extra])
     assert st.ran and seen["extra"] == ["a.yml"]
@@ -274,11 +274,11 @@ def test_astgrep_extra_rules_skip_names_the_repo_already_has(tmp_path, monkeypat
     repo, scope = _scope(tmp_path, {"app.py": "x = 1\n"})
     own = repo / ".preflight" / "ast-rules"
     own.mkdir(parents=True)
-    (own / "a.yml").write_text("id: a\n")
+    (own / "a.yml").write_text("id: a\n", encoding="utf-8")
     extra = tmp_path / "rules"
     extra.mkdir()
-    (extra / "a.yml").write_text("id: a\n")
-    (extra / "b.yml").write_text("id: b\n")
+    (extra / "a.yml").write_text("id: a\n", encoding="utf-8")
+    (extra / "b.yml").write_text("id: b\n", encoding="utf-8")
     seen = _capture_sgconfig(monkeypatch)
     run_astgrep(scope, Config(), [extra, tmp_path / "missing"])
     assert seen["extra"] == ["b.yml"] and "ast-rules" in seen["config"]
@@ -288,7 +288,7 @@ def test_astgrep_extra_rules_missing_binary_is_degraded(tmp_path, monkeypatch):
     _, scope = _scope(tmp_path, {"app.py": "x = 1\n"})
     extra = tmp_path / "rules"
     extra.mkdir()
-    (extra / "a.yml").write_text("id: a\n")
+    (extra / "a.yml").write_text("id: a\n", encoding="utf-8")
     monkeypatch.setattr("preflight_review.tools.base.which", lambda n: None)
     _, st = run_astgrep(scope, Config(), [extra])
     assert st.degraded and "brew install ast-grep" in st.note
@@ -316,7 +316,7 @@ def test_changed_paths_follow_end_of_options_marker(tmp_path, monkeypatch):
     run_zizmor(scope, cfg)
     rules = tmp_path / "rules"
     rules.mkdir()
-    (rules / "a.yml").write_text("id: a\n")
+    (rules / "a.yml").write_text("id: a\n", encoding="utf-8")
     run_astgrep(scope, cfg, [rules])
     assert set(seen) == {"actionlint", "shellcheck", "zizmor", "ast-grep"}
     for name, cmd in seen.items():

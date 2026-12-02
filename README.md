@@ -1,7 +1,7 @@
 <!--
 GitHub metadata — authored here, applied by hand / via gh in repo Settings (NOT rendered on the page):
 About:  Find, verify & report bugs in your branch before it reaches GitHub — a local CLI, Claude Code skill & pre-push hook running parallel Claude reviewers via claude -p.
-Topics (ranked): code-review, ai-code-review, claude-code, claude-code-plugin, pre-push-hook, git-hooks, security-review, static-analysis, coderabbit-alternative, llm, claude, anthropic, python, cli, gitleaks, ruff, developer-tools, macos
+Topics (ranked): code-review, ai-code-review, claude-code, claude-code-plugin, pre-push-hook, git-hooks, security-review, static-analysis, coderabbit-alternative, llm, anthropic, python, cli, gitleaks, ruff, developer-tools, macos, windows
 Social preview: docs/media/hero-glass.jpg (a compressed copy of docs/media/hero.png, not committed), uploaded by hand.
 -->
 
@@ -12,7 +12,7 @@ Social preview: docs/media/hero-glass.jpg (a compressed copy of docs/media/hero.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
-![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-informational)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-informational)
 
 <img src="docs/media/hero-rounded.png" width="720" alt="preflight-review: a paper airplane on a runway of code lines beside a checklist">
 
@@ -27,6 +27,7 @@ It takes CodeRabbit's thoroughness (linters, callers and callees, rules files, s
 | **Review on every push** | `preflight-review install-hook` | Writes a report on `git push`; the push always goes through |
 | **Teach it a false alarm** | `preflight-review respond F2 wrong "reason" --learn` | Saves a lesson so the finding does not come back |
 | **Measure it** | `preflight-review eval --set seeded` | Scores recall and precision on planted bugs |
+| **Check my install** | `preflight-review doctor` | Shows each tool and the installed version, and warns when your checkout is behind |
 
 ## Quick start
 
@@ -73,7 +74,7 @@ Suggested fix: Revert to the list form without a shell: subprocess.run(["pdfgen"
 
 ## How it works
 
-1. **Scope** — diff against the merge base (committed, staged, unstaged, untracked), path filters, config and rules read from the **base branch** so a branch cannot rewrite its own review rules.
+1. **Scope** — diff against the merge base (committed, staged, unstaged, untracked), path filters, config and rules read from the **base branch** so a branch cannot rewrite its own review rules. An added file that is a byte-for-byte copy of the old version of a file you edited (an `archive/` backup) is kept away from the models and listed in the report; the tools still scan it (`backup_copies: review` turns this off).
 2. **Deterministic tools** — gitleaks, osv-scanner, ruff, ast-grep and zizmor (GitHub Actions) when installed, with actionlint and shellcheck as opt-ins, plus a built-in check that flags any committed `.env`, private key or credential file. Their findings are reported as tool-verified and never sent to a model verifier; ruff's test-noise rules (assert, hardcoded test passwords, temp paths, non-crypto random) are not reported on test files. A tool that should have run but is missing or fails marks the report `DEGRADED`.
 3. **Context packet** — changed hunks with the enclosing function, callers and callees, co-changed companions, CLAUDE.md / AGENTS.md (including parent folders), saved lessons. Large diffs are split into batches, **riskiest files first**, and the packet is a shared cached prefix so extra lenses cost cents.
 4. **Find** — batched Haiku triage calls (up to 20 files each) first approve trivial files. Files already reviewed under the same prompts are skipped (incremental by default; `--full` reviews everything). Then four Sonnet lenses (correctness, contracts and tests, data and concurrency, your rules); a Sonnet `deploy_ci` lens that runs only when the diff touches workflows, deploy manifests, Dockerfiles, shell scripts or runbooks; and a Sonnet security lane that must trace source to sink. Deep mode gives them more turns and higher effort, not a bigger model. Finders aim for recall: they report every candidate with a concrete failing input and leave filtering to the verifier. An empty answer must list what it checked; a lens that answers empty without reading anything is retried once.
@@ -108,9 +109,13 @@ curl -LsSf https://astral.sh/uv/install.sh | sh     # uv
 brew install gitleaks ast-grep osv-scanner          # optional tool lanes
 uv tool install zizmor                              # optional: GitHub Actions audit
 uv tool install ruff                                # optional tool lane
+
+# Windows (PowerShell)
+powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+uv tool install ruff; uv tool install zizmor      # optional tool lanes (same as macOS)
 ```
 
-Claude Code 2.1+ logged in with a subscription, git, Python 3.11+. `gh` is optional (used for the PR number and `import-coderabbit`).
+Claude Code 2.1+ logged in with a subscription, git, Python 3.11+. Runs on macOS, Linux and Windows; CI runs the test suite on all three. On Windows the pre-push hook is not supported, so run `preflight-review review` or `/preflight` before you push. `gh` is optional (used for the PR number and `import-coderabbit`).
 
 ### Cost and time
 
@@ -155,6 +160,6 @@ It does not run linters, persist findings across rounds, hide pre-existing issue
 
 ## Status and docs
 
-v1.1.0, public, MIT licence ([LICENSE](LICENSE); third-party attributions in [NOTICE](NOTICE)). Changes: [`CHANGELOG.md`](CHANGELOG.md). Full command, config and eval reference: [`docs/reference.md`](docs/reference.md). Design: [`docs/design.md`](docs/design.md). Measurements: [`docs/measurements.md`](docs/measurements.md).
+v1.3.0, public, MIT licence ([LICENSE](LICENSE); third-party attributions in [NOTICE](NOTICE)). Changes: [`CHANGELOG.md`](CHANGELOG.md). Full command, config and eval reference: [`docs/reference.md`](docs/reference.md). Design: [`docs/design.md`](docs/design.md). Measurements: [`docs/measurements.md`](docs/measurements.md).
 
 Built on [Claude Code](https://claude.com/claude-code), [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [ruff](https://github.com/astral-sh/ruff), [ast-grep](https://ast-grep.github.io) and [rank-bm25](https://github.com/dorianbrown/rank_bm25).

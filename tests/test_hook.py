@@ -18,6 +18,10 @@ from .test_pipeline_e2e import SERVICE_BAD, SERVICE_BASE
 
 FIXTURES = Path(__file__).parent / "fixtures" / "fake"
 
+# The hook is a bash script and these tests chmod and execute it; `install-hook` refuses to run on
+# Windows (tests/test_cli_backend_windows.py covers that message).
+bash_hook = pytest.mark.skipif(sys.platform == "win32", reason="the pre-push hook is bash-only")
+
 
 def _env(**extra: str) -> dict[str, str]:
     env = dict(os.environ)
@@ -29,7 +33,7 @@ def _env(**extra: str) -> dict[str, str]:
 
 def _git(repo: Path, *args: str, env: dict | None = None, check: bool = True):
     return subprocess.run(
-        ["git", *args], cwd=repo, env=env or _env(), capture_output=True, text=True, check=check
+        ["git", *args], cwd=repo, env=env or _env(), capture_output=True, text=True, encoding="utf-8", check=check
     )
 
 
@@ -38,14 +42,16 @@ def repo(tmp_path):
     return make_repo(tmp_path, {"app/service.py": SERVICE_BASE})
 
 
+@bash_hook
 def test_install_writes_executable_hook_with_marker(repo):
     result = install_hook(repo)
     hook = repo / ".git" / "hooks" / "pre-push"
     assert result.path == hook
     assert os.access(hook, os.X_OK)
-    assert HOOK_MARKER in hook.read_text().splitlines()[:3]
+    assert HOOK_MARKER in hook.read_text(encoding="utf-8").splitlines()[:3]
 
 
+@bash_hook
 def test_reinstall_upgrades_in_place(repo):
     install_hook(repo)
     result = install_hook(repo)
@@ -53,10 +59,11 @@ def test_reinstall_upgrades_in_place(repo):
     assert not (repo / ".git" / "hooks" / "pre-push.pre-preflight").exists()
 
 
+@bash_hook
 def test_foreign_hook_is_moved_and_chained(repo, tmp_path):
     sentinel = tmp_path / "sentinel"
     foreign = repo / ".git" / "hooks" / "pre-push"
-    foreign.write_text(f"#!/bin/sh\ntouch {sentinel}\nexit 0\n")
+    foreign.write_text(f"#!/bin/sh\ntouch {sentinel}\nexit 0\n", encoding="utf-8")
     foreign.chmod(0o755)
     install_hook(repo)
     assert (repo / ".git" / "hooks" / "pre-push.pre-preflight").exists()
@@ -66,9 +73,10 @@ def test_foreign_hook_is_moved_and_chained(repo, tmp_path):
     assert (bare / "HEAD").exists()
 
 
+@bash_hook
 def test_foreign_hook_exit_code_blocks_push(repo, tmp_path):
     foreign = repo / ".git" / "hooks" / "pre-push"
-    foreign.write_text("#!/bin/sh\nexit 3\n")
+    foreign.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
     foreign.chmod(0o755)
     install_hook(repo)
     bare = _remote(tmp_path, repo)
@@ -77,10 +85,11 @@ def test_foreign_hook_exit_code_blocks_push(repo, tmp_path):
     assert _git(bare, "rev-parse", "main", check=False).returncode != 0
 
 
+@bash_hook
 def test_uninstall_restores_foreign_hook_byte_for_byte(repo):
     foreign = repo / ".git" / "hooks" / "pre-push"
     body = "#!/bin/sh\n# mine\nexit 0\n"
-    foreign.write_text(body)
+    foreign.write_text(body, encoding="utf-8")
     foreign.chmod(0o755)
     install_hook(repo)
     msg = uninstall_hook(repo)
@@ -89,24 +98,27 @@ def test_uninstall_restores_foreign_hook_byte_for_byte(repo):
     assert not (repo / ".git" / "hooks" / "pre-push.pre-preflight").exists()
 
 
+@bash_hook
 def test_uninstall_edge_cases(repo):
     assert "nothing to uninstall" in uninstall_hook(repo)
     foreign = repo / ".git" / "hooks" / "pre-push"
-    foreign.write_text("#!/bin/sh\nexit 0\n")
+    foreign.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     with pytest.raises(PreflightError):
         uninstall_hook(repo)
 
 
+@bash_hook
 def test_chained_backup_collision_needs_force(repo):
     hooks = repo / ".git" / "hooks"
-    (hooks / "pre-push.pre-preflight").write_text("#!/bin/sh\nexit 0\n")
-    (hooks / "pre-push").write_text("#!/bin/sh\nexit 0\n")
+    (hooks / "pre-push.pre-preflight").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (hooks / "pre-push").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     with pytest.raises(PreflightError):
         install_hook(repo)
     install_hook(repo, force=True)
-    assert HOOK_MARKER in (hooks / "pre-push").read_text()
+    assert HOOK_MARKER in (hooks / "pre-push").read_text(encoding="utf-8")
 
 
+@bash_hook
 def test_core_hooks_path_respected(repo):
     _git(repo, "config", "core.hooksPath", "myhooks")
     result = install_hook(repo)
@@ -115,6 +127,7 @@ def test_core_hooks_path_respected(repo):
     assert not (repo / ".git" / "hooks" / "pre-push").exists()
 
 
+@bash_hook
 def test_cli_install_and_uninstall_hook(repo, monkeypatch, capsys):
     monkeypatch.chdir(repo)
     assert cli.main(["install-hook"]) == 0
@@ -152,6 +165,7 @@ def _reports(repo: Path) -> list[Path]:
     return sorted((repo / ".preflight" / "reviews").glob("*-preflight-review-*.md"))
 
 
+@bash_hook
 def test_live_push_writes_report_and_never_blocks(repo, tmp_path):
     bare = _live_repo(tmp_path, repo)
     env = _env(
@@ -168,6 +182,7 @@ def test_live_push_writes_report_and_never_blocks(repo, tmp_path):
     assert "preflight:" in proc.stdout + proc.stderr
 
 
+@bash_hook
 def test_preflight_zero_skips(repo, tmp_path):
     _live_repo(tmp_path, repo)
     before = _reports(repo)

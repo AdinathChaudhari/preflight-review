@@ -133,7 +133,7 @@ def test_retrieve_history(tmp_path):
         json.dumps(_hist(5, 14, "a.py", "docstring wording")),
         json.dumps(_hist(3, 12, "b.py", "claim claim claim")),
     ]
-    (d / "history.jsonl").write_text("\n".join(lines) + "\n")
+    (d / "history.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     out = retrieve_history(tmp_path, ["a.py"], "claim job")
     assert out[0].id == "2#11" and len(out) == 4
     assert all(x.kind == "history" and x.path_glob == "a.py" for x in out)

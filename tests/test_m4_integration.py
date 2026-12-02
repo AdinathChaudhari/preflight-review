@@ -109,7 +109,7 @@ def test_history_section_present_only_with_history_file(tmp_path):
         "is_nitpick": False, "outcome": "resolved", "head_sha": "a" * 40, "base_sha": "b" * 40,
         "agent_prompt": "",
     }
-    (repo / ".preflight" / "history.jsonl").write_text(json.dumps(rec) + "\n")
+    (repo / ".preflight" / "history.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
     be2 = FakeBackend(default=EMPTY)
     _review(repo, be2, full=True)
     prompt = _finder_prompt(be2)

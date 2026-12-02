@@ -157,6 +157,13 @@ def test_docs_review_values():
         config_from_dict({"version": 1, "docs_review": "sometimes"})
 
 
+def test_backup_copies_values():
+    assert Config().backup_copies == "skip"
+    assert config_from_dict({"version": 1, "backup_copies": "review"}).backup_copies == "review"
+    with pytest.raises(ConfigError, match="backup_copies"):
+        config_from_dict({"version": 1, "backup_copies": "off"})
+
+
 def test_legacy_defaults_flags_keys_pinned_at_1_0_values():
     from preflight_review.config import (
         config_from_dict,
@@ -209,3 +216,17 @@ def test_worktree_config_diff(tmp_path):
     assert worktree_config_diff(repo, "HEAD") == []
     (repo / ".preflight/config.yaml").unlink()
     assert worktree_config_diff(repo, "HEAD") == []
+
+
+def test_non_utf8_worktree_config_never_aborts_the_drift_note(tmp_path):
+    repo = make_repo(tmp_path, {".preflight/config.yaml": "version: 1\nmode: auto\n"})
+    (repo / ".preflight/config.yaml").write_bytes(b"version: 1\nmode: \xff\xfe\n")
+    assert worktree_config_diff(repo, "HEAD") == []
+
+
+def test_non_utf8_worktree_config_is_a_config_error(tmp_path):
+    repo = make_repo(tmp_path, {"a.txt": "x\n"})
+    (repo / ".preflight").mkdir(exist_ok=True)
+    (repo / ".preflight/config.yaml").write_bytes(b"mode: \xff\xfe\n")
+    with pytest.raises(ConfigError, match="not valid UTF-8"):
+        load_config(repo, None)

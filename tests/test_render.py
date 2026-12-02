@@ -175,7 +175,7 @@ def test_json_keys_and_dumps(scope):
 def test_ndjson_sequence(scope, tmp_path):
     path = tmp_path / "o.ndjson"
     write_ndjson(_run(scope), path)
-    ev = [json.loads(line) for line in path.read_text().splitlines()]
+    ev = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert [e["type"] for e in ev] == ["review_context", "finding", "finding", "complete"]
     assert ev[1]["fileName"] == "app/x.py" and ev[1]["severity"] == "major"
     assert ev[1]["codegenInstructions"].startswith(PREAMBLE)
@@ -196,11 +196,11 @@ def test_write_outputs_and_latest(scope, tmp_path):
     assert set(res) == {"md", "json", "manifest", "ndjson", "dropped", "latest"}
     assert all(p.exists() or p.is_symlink() for p in res.values())
     assert res["latest"].is_symlink() and not os.path.isabs(os.readlink(res["latest"]))
-    json.loads(res["json"].read_text())
+    json.loads(res["json"].read_text(encoding="utf-8"))
     paths2 = report_paths(tmp_path, "reviews", "r-02")
     res2 = write_outputs(_run(scope, round=2), paths2)
     assert res2["latest"].resolve() == (out / "r-02.md").resolve()
-    assert "round 02" in res2["latest"].read_text()
+    assert "round 02" in res2["latest"].read_text(encoding="utf-8")
 
 
 def test_symlink_fallback_copies(scope, tmp_path, monkeypatch):
@@ -210,7 +210,7 @@ def test_symlink_fallback_copies(scope, tmp_path, monkeypatch):
     monkeypatch.setattr(os, "symlink", boom)
     res = write_outputs(_run(scope), report_paths(tmp_path, "reviews", "r-01"))
     assert not res["latest"].is_symlink()
-    assert res["latest"].read_text() == res["md"].read_text()
+    assert res["latest"].read_text(encoding="utf-8") == res["md"].read_text(encoding="utf-8")
 
 
 def test_walkthrough_prose_and_triaged_line(scope):

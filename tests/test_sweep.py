@@ -96,7 +96,7 @@ def repo(tmp_path):
 
 
 def fixture(sweep_findings):
-    data = json.loads((FIXTURES / "run1.json").read_text())
+    data = json.loads((FIXTURES / "run1.json").read_text(encoding="utf-8"))
     data["sweep"] = {"findings": sweep_findings, "files_read_outside_packet": []}
     return FakeBackend(data)
 
@@ -115,13 +115,13 @@ def test_sweep_new_candidate_is_verified_and_reported(repo):
     assert "sweep" in run.lane_results
     assert run.models_used["sweep"] == "sonnet"
     assert "app/service.py" in sweeps[0].prompt and "PACKET" not in sweeps[0].prompt
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert manifest["models"]["adjudicator"] == "opus"
     assert (repo / ".preflight" / "runs" / run.basename / "raw" / "sweep@b1.json").exists()
 
 
 def test_sweep_repeat_of_known_finding_is_dropped(repo):
-    data = json.loads((FIXTURES / "run1.json").read_text())
+    data = json.loads((FIXTURES / "run1.json").read_text(encoding="utf-8"))
     dup = copy.deepcopy(data["finder:correctness"]["findings"][0])
     be = fixture([dup])
     run, _ = review(repo, be, mode="deep")
@@ -161,7 +161,7 @@ def test_sweep_skipped_outside_deep(repo):
 
 
 def test_sweep_failure_marks_run_incomplete(repo):
-    data = json.loads((FIXTURES / "run1.json").read_text())
+    data = json.loads((FIXTURES / "run1.json").read_text(encoding="utf-8"))
     data["sweep"] = BackendError("down")
     run, _ = review(repo, FakeBackend(data), mode="deep")
     assert "lane failed: sweep" in run.incomplete_reasons

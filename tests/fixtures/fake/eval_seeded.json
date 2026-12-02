@@ -2316,6 +2316,141 @@
           "read .github/workflows/deploy.yml"
         ]
       }
+    },
+    "migration_dialect_skip_ok": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [], "coverage": [{"file": "migrations/versions/0003_trgm.py", "symbol_or_hunk": "changed hunks", "inputs_considered": "the diff and the code it calls", "result": "checked"}]
+      }
+    },
+    "backup_copy_skipped": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "app/pricing.py",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "finder:correctness": {
+        "findings": [
+          {
+            "file": "app/pricing.py",
+            "start_line": 8,
+            "end_line": 8,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "correctness",
+            "severity": "major",
+            "effort": "quick_win",
+            "title": "apply_discount treats percent as a fraction",
+            "claim": "apply_discount multiplies by (1 - percent) although its docstring and checkout_total pass a 0-100 percentage.",
+            "failure_scenario": "checkout_total(100, 10) computes 100 * (1 - 10) = -900 before tax, a negative price.",
+            "why_it_matters": "A discount at checkout charges a negative amount.",
+            "suggested_fix": "Restore percent / 100.",
+            "evidence": [
+              {
+                "file": "app/pricing.py",
+                "line": 8,
+                "quote": "    return price * (1 - percent)"
+              },
+              {
+                "file": "app/pricing.py",
+                "line": 7,
+                "quote": "    \"\"\"Return `price` reduced by `percent`, given as 0-100.\"\"\""
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          },
+          {
+            "file": "archive/2026-12-01/_INDEX.md",
+            "start_line": 3,
+            "end_line": 4,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "correctness",
+            "severity": "minor",
+            "effort": "quick_win",
+            "title": "Archive index says the live file still divides percent by 100",
+            "claim": "_INDEX.md says the live app/pricing.py still divides percent by 100, but the same diff removed the division.",
+            "failure_scenario": "A reader trusts the index and assumes the archived copy and the live file behave the same; they do not.",
+            "why_it_matters": "The index describes behaviour the live file no longer has.",
+            "suggested_fix": "Rewrite the entry: the live file no longer divides percent by 100.",
+            "evidence": [
+              {
+                "file": "archive/2026-12-01/_INDEX.md",
+                "line": 3,
+                "quote": "- `app/pricing.py`: copy kept before the discount change. The live file still divides"
+              },
+              {
+                "file": "app/pricing.py",
+                "line": 8,
+                "quote": "    return price * (1 - percent)"
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          }
+        ],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "app/pricing.py",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "verifier": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "app/pricing.py",
+            "line": 8,
+            "quote": "    return price * (1 - percent)"
+          },
+          {
+            "file": "archive/2026-12-01/_INDEX.md",
+            "line": 3,
+            "quote": "- `app/pricing.py`: copy kept before the discount change. The live file still divides"
+          }
+        ],
+        "reason": "The live file has no division by 100 and the index claims it does.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read app/pricing.py:1-16",
+          "read archive/2026-12-01/_INDEX.md:1-4"
+        ]
+      },
+      "verifier:security": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "app/pricing.py",
+            "line": 8,
+            "quote": "    return price * (1 - percent)"
+          },
+          {
+            "file": "archive/2026-12-01/_INDEX.md",
+            "line": 3,
+            "quote": "- `app/pricing.py`: copy kept before the discount change. The live file still divides"
+          }
+        ],
+        "reason": "The live file has no division by 100 and the index claims it does.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read app/pricing.py:1-16",
+          "read archive/2026-12-01/_INDEX.md:1-4"
+        ]
+      }
     }
   }
 }

@@ -6,7 +6,6 @@ import dataclasses
 import json
 import os
 import posixpath
-import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
@@ -67,9 +66,11 @@ from preflight_review.gitutil import (
     toplevel,
     worktree_blob_sha,
 )
+from preflight_review.install_check import stale_note
 from preflight_review.model import FakeBackend, ModelResult, claude_version
 from preflight_review.model.limits import BreakerBackend, is_paused, load_calls
 from preflight_review.naming import pr_label, report_basename, report_paths
+from preflight_review.proc import run_text
 from preflight_review.render import RunResult, write_outputs
 from preflight_review.render.report import coverage, n_unverified_nits
 from preflight_review.reviewed_cache import ReviewedCache, file_key, fingerprint
@@ -190,10 +191,10 @@ def select_backend(opts: ReviewOptions, config: Config):
 
 
 def _intent_gh(gh_runner: Callable | None) -> Callable:
-    runner = gh_runner or subprocess.run
+    runner = gh_runner or run_text
 
     def call(cmd, cwd):
-        proc = runner(cmd, cwd=cwd, capture_output=True, text=True, timeout=20)
+        proc = runner(cmd, cwd=cwd, capture_output=True, timeout=20)
         if proc.returncode != 0:
             raise RuntimeError((proc.stderr or "gh failed").strip())
         return proc.stdout
@@ -267,7 +268,8 @@ def _write_raw(root: Path, basename: str, batch_index: int, results: dict, notes
                 "structured": res.structured, "raw": res.raw,
             }
             out.write_text(
-                json.dumps(payload, indent=2, sort_keys=True, default=str)
+                json.dumps(payload, indent=2, sort_keys=True, default=str),
+                encoding="utf-8",
             )
         except OSError as e:
             msg = f"raw output not saved: {e}"
@@ -432,7 +434,10 @@ def run_review(
     filters = list(config.path_filters) + INTERNAL_FILTERS
     # Always the whole base...HEAD diff: what was already reviewed is skipped per file
     # (reviewed-file cache below), not by moving the diff start.
-    scope = resolve_scope(root, base_ref, opts.include_worktree, path_filters=filters)
+    scope = resolve_scope(
+        root, base_ref, opts.include_worktree, path_filters=filters,
+        backup_copies=config.backup_copies,
+    )
     resolved_base = scope.base_ref
     all_paths = [f.path for f in scope.files]
 
@@ -443,7 +448,7 @@ def run_review(
     mode_requested = config.mode
     crucial = crucial_paths(config, all_paths) if config.mode == "auto" else []
 
-    label = pr_label(root, branch, gh_runner or subprocess.run)
+    label = pr_label(root, branch, gh_runner or run_text)
 
     # Reuse: same diff as the last review and its report is still on disk.
     if not opts.full and not opts.resume and bs.diff_hash == scope.diff_hash and bs.last_report:
@@ -452,7 +457,7 @@ def run_review(
             reused_confirmed = reused_unverified = 0
             reusable = False
             try:
-                data = json.loads(paths["json"].read_text())
+                data = json.loads(paths["json"].read_text(encoding="utf-8"))
                 reusable = data.get("outcome") == "complete"
                 reused_confirmed = len(data.get("findings", []))
                 reused_unverified = len(data.get("unverified", []))
@@ -500,6 +505,9 @@ def run_review(
         notes.append(legacy)
     if drift_note:
         notes.append(drift_note)
+    stale = stale_note()
+    if stale:
+        notes.append(stale)
     packet = None
     tool_statuses: list = []
     lane_results: dict[str, ModelResult] = {}
@@ -693,8 +701,13 @@ def run_review(
     gated_docs = _gated_matches(lens_list, [p for p in fresh_paths if _is_docs_or_lockfile(p)])
     rule_dirs = [d for hit in autos for d in hit.ast_rule_dirs]
 
+    # Backup copies stay out of every model stage, but the tools scan them like any file.
+    tool_scope = dataclasses.replace(scope, files=scope.files + scope.backup_copies)
+
     def _tools():
-        return run_tools(scope, config, rule_dirs) if rule_dirs else run_tools(scope, config)
+        if rule_dirs:
+            return run_tools(tool_scope, config, rule_dirs)
+        return run_tools(tool_scope, config)
 
     # Triage (model) and the deterministic tools do not depend on each other: run both.
     tools_out = None

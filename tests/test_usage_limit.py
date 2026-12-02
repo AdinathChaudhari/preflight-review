@@ -26,7 +26,7 @@ from .conftest import branch, commit, make_repo
 from .test_pipeline_e2e import SERVICE_BAD, SERVICE_BASE, no_gh
 
 LIMIT_TEXT = "You've hit your 5-hour limit · resets 4:40pm (Asia/Calcutta)"
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "fake" / "run1.json").read_text())
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "fake" / "run1.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("text,resets", [
@@ -204,17 +204,17 @@ def test_limit_mid_run_pauses_and_stops_calls(repo):
     m = run.calls_total
     assert any(r.startswith("paused: usage limit") for r in run.incomplete_reasons)
     assert not any(r.startswith("lane failed") for r in run.incomplete_reasons)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert (
         "Result: PAUSED — Claude usage limit reached (resets 4:40pm (Asia/Calcutta)). "
         f"3 of {m} calls done. Resume with: preflight-review review --base main "
         "--full --resume"
     ) in md
-    assert json.loads(paths["json"].read_text())["outcome"] == "paused"
+    assert json.loads(paths["json"].read_text(encoding="utf-8"))["outcome"] == "paused"
     assert summary_line(run, paths).startswith("preflight: paused: Claude usage limit reached")
     st = load_state(repo).branches["feature/x"]
     assert st.round == 0 and st.paused_report == run.basename
-    calls = json.loads((repo / ".preflight" / "runs" / run.basename / "calls.json").read_text())
+    calls = json.loads((repo / ".preflight" / "runs" / run.basename / "calls.json").read_text(encoding="utf-8"))
     assert len(calls) == 2
 
 
@@ -230,7 +230,7 @@ def test_resume_reuses_cached_calls_and_completes(repo):
     assert run.calls_done == run.calls_total
     # The two cached calls were not sent again.
     assert len(be2.calls) == run.calls_total - 2
-    assert f"resumed from round {run.round:02d}; reused 2 cached call(s)" in paths["md"].read_text()
+    assert f"resumed from round {run.round:02d}; reused 2 cached call(s)" in paths["md"].read_text(encoding="utf-8")
     st = load_state(repo).branches["feature/x"]
     assert st.round == 1 and st.paused_report is None and st.last_report == run.basename
 
@@ -243,29 +243,29 @@ def test_resume_after_diff_change_runs_normally(repo):
     run, paths = review(repo, be2, full=True, resume=True)
     assert run.outcome == "complete"
     assert run.calls_done == len(be2.calls)  # nothing reused
-    assert "diff changed since paused run" in paths["md"].read_text()
+    assert "diff changed since paused run" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_resume_without_paused_run_runs_normally(repo):
     run, paths = review(repo, limited_backend(after=10_000), full=True, resume=True)
     assert run.outcome == "complete"
-    assert "no paused run on this branch" in paths["md"].read_text()
+    assert "no paused run on this branch" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_second_paused_run_keeps_resume_cache(repo):
     """A non-resume run that pauses again on the same diff merges, never wipes, the cache."""
     paused, _ = review(repo, limited_backend(after=2), full=True)
     calls_file = repo / ".preflight" / "runs" / paused.basename / "calls.json"
-    assert len(json.loads(calls_file.read_text())) == 2
+    assert len(json.loads(calls_file.read_text(encoding="utf-8"))) == 2
     again, _ = review(repo, limited_backend(after=0), full=True)
     assert again.outcome == "paused" and again.basename == paused.basename
-    assert len(json.loads(calls_file.read_text())) == 2
+    assert len(json.loads(calls_file.read_text(encoding="utf-8"))) == 2
 
     be = limited_backend(after=10_000)
     run, _ = review(repo, be, full=True, resume=True)
     assert run.outcome == "complete" and len(be.calls) == run.calls_total - 2
     # Replayed calls keep the paused run's raw output, not the {"resumed": true} stub.
-    raws = [json.loads(f.read_text()) for f in (repo / ".preflight" / "runs" / run.basename / "raw").glob("*.json")]
+    raws = [json.loads(f.read_text(encoding="utf-8")) for f in (repo / ".preflight" / "runs" / run.basename / "raw").glob("*.json")]
     assert raws and not any(r["raw"] == {"resumed": True} for r in raws)
 
 
@@ -276,7 +276,7 @@ def test_paused_run_on_other_scope_keeps_earlier_resume_point(repo):
     commit(repo, {"app/other.py": "X = 1\n"}, "more")
     other, paths = review(repo, limited_backend(after=0), full=True)
     assert other.outcome == "paused"
-    assert f"kept the resume point of paused run {paused.basename}" in paths["md"].read_text()
+    assert f"kept the resume point of paused run {paused.basename}" in paths["md"].read_text(encoding="utf-8")
     st2 = load_state(repo).branches["feature/x"]
     assert (st2.paused_report, st2.paused_diff_hash) == (st.paused_report, st.paused_diff_hash)
     assert sum(map(len, load_calls(repo / ".preflight" / "runs" / paused.basename).values())) == 2

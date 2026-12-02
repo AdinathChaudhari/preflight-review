@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.3.0 — 2026-12-01
+Runs on Windows, says when the install is stale, and stops sending archive backup copies to the models. A user reported that on Windows 11 every lane failed with `[WinError 206] The filename or extension is too long`, files with an em dash or emoji were skipped as "no textual diff", and the run crashed printing its summary arrow. All three are fixed. A new CI matrix runs the tests on Windows, macOS and Linux, and all three pass.
+
+- **System prompt via file.** `CliBackend` writes the system prompt to its own temp file for each call and passes `--system-prompt-file`.
+  - This keeps the command line far under Windows' 32,767-character cap. Review packets run to tens of KB.
+  - The file is written as bytes, so Windows does not rewrite its newlines.
+  - It is removed in `finally`, after success, failure, timeout or any exception.
+- **`proc.py` seam.** Every child process goes through `proc.run_text` or `proc.run_bytes`.
+  - `run_text` uses UTF-8 with `errors="replace"`. It resolves the binary with `shutil.which`, so PATHEXT applies on Windows.
+  - `run_bytes` passes raw bytes, for git calls whose stdin must not get `\r\n`.
+  - `cli.main` reconfigures stdout and stderr to UTF-8 once.
+  - Text-mode file I/O names `encoding="utf-8"`, and tool temp directories pass `ignore_cleanup_errors=True`.
+  - `doctor` prints the resolved path of each binary.
+  - `install-hook` refuses on Windows, where it has never been tested.
+- **LF prompts.** `load_prompt`, `prompt_sha` and `version`'s prompts sha normalise CRLF to LF, so a Windows checkout sends the same prompt and records the same sha. `.gitattributes` keeps LF in every checkout.
+- **Encoding guard** (`tests/test_encoding_guard.py`). The build fails when:
+  - `src/` starts a subprocess outside `proc.py`;
+  - `src/` or `tests/` does text-mode file I/O without `encoding=`;
+  - code passes `text=True` without `encoding=`.
+- **CI matrix** (`.github/workflows/tests.yml`). It runs `uv run pytest -q` on ubuntu, macOS and Windows with Python 3.11, using the fake backend and no secrets.
+  - `PYTHONUTF8` is deliberately unset, so the Windows job runs on cp1252.
+  - Actions are pinned by commit, and `persist-credentials: false` is set.
+- **Version check.** `doctor` shows the installed version.
+  - It warns, without failing, when a git checkout is N commits behind its upstream, and a review run adds a note in the Run section.
+  - It never fetches.
+  - `test_versions_agree` checks that the package, plugin, marketplace and skill floor agree.
+- **Backup copies skipped.** New config key `backup_copies: skip|review`, default `skip`.
+  - Which files: an added file whose content equals the base-branch content of another path that this diff modifies in place, such as an `archive/` copy of a file made before editing it.
+  - Effect: such files are kept out of triage, the finders, the verifier, the sweep and the walkthrough. The deterministic tools still scan them.
+  - Reporting: the report lists them under "Backup copies skipped", and the JSON report under `scope.backup_copies`.
+  - Matching uses `git hash-object --stdin-paths`, so it holds under `core.autocrlf`.
+  - A copy of a deleted or moved file is still reviewed: an uncommitted move looks the same as a copy plus a delete, and hiding a live file costs more than reviewing a copy.
+  - New seeded case: `backup_copy_skipped`.
+- Fixes: a non-UTF-8 worktree config raises `ConfigError` and never breaks the config-drift note. A short or long `hash-object` answer leaves every path reviewed.
+- Tests: 1192 passed, 2 skipped on macOS. CI passes on Windows, macOS and Linux.
+
 ## 1.2.0 — 2026-11-08
 Fast by not repeating work. 1.1 removed the 1.0 caps (the 1.0 speed came mostly from `budget_usd: 1.50` stopping a run after 2-3 packets), but kept 1.0's serial packet loop and full-branch re-review, so a large branch (~70 packets) estimated ~383 min. 1.2 keeps 1.1's coverage and models and removes the repeated and serial work. No real-model runs were made, so speed and cost figures are estimates until measured.
 

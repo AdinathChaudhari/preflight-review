@@ -12,8 +12,8 @@ FIX = Path(__file__).parent / "fixtures" / "gh"
 
 
 def _items():
-    comments = json.loads((FIX / "pull_comments.json").read_text())
-    pulls = {p["number"]: p for p in json.loads((FIX / "pulls.json").read_text())}
+    comments = json.loads((FIX / "pull_comments.json").read_text(encoding="utf-8"))
+    pulls = {p["number"]: p for p in json.loads((FIX / "pulls.json").read_text(encoding="utf-8"))}
     return {c["id"]: parse_comment(c, "example-org/example-repo", pulls) for c in comments}
 
 
@@ -56,8 +56,8 @@ def test_outcome_addressed():
 def test_fetch_filters_and_paths():
     calls = []
     data = {
-        "pulls?": json.loads((FIX / "pulls.json").read_text()),
-        "comments?": json.loads((FIX / "pull_comments.json").read_text()),
+        "pulls?": json.loads((FIX / "pulls.json").read_text(encoding="utf-8")),
+        "comments?": json.loads((FIX / "pull_comments.json").read_text(encoding="utf-8")),
     }
 
     def gh(path):
@@ -79,14 +79,14 @@ def test_paginated_concat():
 def test_write_history_and_golden(tmp_path):
     res = import_coderabbit("example-org/example-repo", tmp_path, from_fixture=FIX)
     assert res.n_items == 4 and res.n_skipped == 0
-    hist = [json.loads(l) for l in res.history_path.read_text().splitlines()]
+    hist = [json.loads(l) for l in res.history_path.read_text(encoding="utf-8").splitlines()]
     assert [h["comment_id"] for h in hist] == [1001, 1002, 1003, 1004]
     assert set(hist[0]) == {
         "repo", "pr", "comment_id", "created_at", "file", "start_line", "end_line", "severity",
         "category", "title", "body_excerpt", "is_nitpick", "outcome", "head_sha", "base_sha",
         "agent_prompt",
     }
-    gold = [json.loads(l) for l in res.golden_path.read_text().splitlines()]
+    gold = [json.loads(l) for l in res.golden_path.read_text(encoding="utf-8").splitlines()]
     assert set(gold[0]) == {
         "repo", "pr", "commit", "file", "line_start", "line_end", "bug_class",
         "expected_severity", "is_real", "in_scope", "author_verdict", "title",
@@ -124,5 +124,5 @@ def test_cli_from_fixture_file(tmp_path):
     rc = main(["import-coderabbit", "--repo", "example-org/example-repo", "--from-fixture",
                str(FIX / "pull_comments.json"), "--out", str(tmp_path)])
     assert rc == 0
-    assert len((tmp_path / "history.jsonl").read_text().splitlines()) == 4
+    assert len((tmp_path / "history.jsonl").read_text(encoding="utf-8").splitlines()) == 4
     assert (tmp_path / "golden.jsonl").exists()

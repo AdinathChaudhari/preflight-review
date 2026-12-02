@@ -384,7 +384,7 @@ def batch_note(batch: Batch, n_batches: int) -> str:
 
 def _read_lines(repo_root: Path, path: str) -> list[str] | None:
     try:
-        return (repo_root / path).read_text(errors="replace").split("\n")
+        return (repo_root / path).read_text(encoding="utf-8", errors="replace").split("\n")
     except OSError:
         return None
 

@@ -104,7 +104,7 @@ def test_haiku_triage_drops_approved_file_from_packet(tmp_path):
     assert run.triaged_out == ["a.py"]
     finder = [c for c in be.calls if c.role == "finder:correctness"]
     assert finder and "return y * 3" in finder[0].system_prompt and "return x + 2" not in finder[0].system_prompt
-    assert "a.py — triaged as trivial" in paths["md"].read_text()
+    assert "a.py — triaged as trivial" in paths["md"].read_text(encoding="utf-8")
     assert run.cost_usd > 0 and "triage:g1" in run.lane_results
 
 
@@ -133,7 +133,7 @@ def test_all_trivial_skips_models(tmp_path):
     run, paths = review(r, be)
     assert be.calls == [] and run.outcome == "complete"
     assert any("model stages skipped" in n for n in run.notes)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "a.py — triaged as trivial" in md and "b.py — triaged as trivial" in md
 
 
@@ -141,7 +141,7 @@ def test_walkthrough_rendered(tmp_path):
     r = two_file_repo(tmp_path, cfg="version: 1\nwalkthrough: true\n")
     be = FakeBackend({"walkthrough": WT}, default=EMPTY)
     run, paths = review(r, be)
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     assert "## Walkthrough" in md and "Reworks pricing helpers." in md
     assert "- **Pricing** (a.py): Changes the rate maths." in md
     assert "Effort: 2/5" in md and "Model merge risk: Low — Small and local." in md
@@ -153,7 +153,7 @@ def test_walkthrough_failure_is_none_and_complete(tmp_path):
     r = two_file_repo(tmp_path, cfg="version: 1\nwalkthrough: true\n")
     run, paths = review(r, FakeBackend({"walkthrough": BackendError("x")}, default=EMPTY))
     assert run.walkthrough is None and run.outcome == "complete"
-    assert "## Walkthrough\n\nnone\n" in paths["md"].read_text()
+    assert "## Walkthrough\n\nnone\n" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_walkthrough_stage_never_raises(tmp_path):
@@ -183,7 +183,7 @@ def test_manifest_has_files_read_outside_packet(tmp_path):
         default=EMPTY,
     )
     run, paths = review(r, be)
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert manifest["files_read_outside_packet"]["correctness"] == ["lib/x.py"]
     assert manifest["files_read_outside_packet"]["security"] == ["lib/y.py"]
     assert run.files_read_outside_packet["correctness"] == ["lib/x.py"]
@@ -198,7 +198,7 @@ def test_incremental_lists_earlier_findings(tmp_path):
     commit(r, {"other.py": "x = 2\n"}, "touch other")
     run, paths = review(r, FakeBackend(default=EMPTY), incremental=True)
     assert (sid, "open") in run.policy.previously_reported
-    assert f"- {sid}: open" in paths["md"].read_text()
+    assert f"- {sid}: open" in paths["md"].read_text(encoding="utf-8")
 
 
 def test_all_lanes_failed_is_incomplete(tmp_path):

@@ -50,7 +50,7 @@ def load_state(repo_root: Path) -> State:
     if not path.exists():
         return State()
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("version") != 1:
             raise StateError(f"{path}: unsupported state version")
         branches = {}
@@ -69,7 +69,7 @@ def save_state(repo_root: Path, state: State) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".state-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(asdict(state), fh, sort_keys=True, indent=2)
             fh.write("\n")
         os.replace(tmp, path)

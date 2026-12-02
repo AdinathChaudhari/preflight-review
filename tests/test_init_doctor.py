@@ -27,7 +27,7 @@ def test_init_creates_everything(tmp_path):
         assert (pf / name).is_file()
     assert (pf / "ast-rules").is_dir()
     assert len(res.created) == 5 and res.skipped == []
-    assert (pf / ".gitignore").read_text() == "reviews/\nstate.json\ncache/\nintent.md\nruns/\n"
+    assert (pf / ".gitignore").read_text(encoding="utf-8") == "reviews/\nstate.json\ncache/\nintent.md\nruns/\n"
     assert "created" in res.message
 
 
@@ -48,10 +48,10 @@ def test_force_overwrites(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n"})
     init_repo(repo)
     rules = repo / ".preflight" / "RULES.md"
-    rules.write_text("custom")
+    rules.write_text("custom", encoding="utf-8")
     res = init_repo(repo, force=True)
     assert rules in res.created
-    assert rules.read_text().startswith("# Repo rules")
+    assert rules.read_text(encoding="utf-8").startswith("# Repo rules")
 
 
 def test_coderabbit_import(tmp_path):
@@ -62,7 +62,7 @@ def test_coderabbit_import(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n", ".coderabbit.yaml": cr})
     res = init_repo(repo)
     assert res.coderabbit_imported
-    text = (repo / ".preflight" / "config.yaml").read_text()
+    text = (repo / ".preflight" / "config.yaml").read_text(encoding="utf-8")
     assert text.startswith("# preflight-review config (imported from .coderabbit.yaml)")
     cfg = load_config(repo, None)
     assert cfg.profile == "assertive"  # CodeRabbit's profile is not imported
@@ -87,7 +87,9 @@ def test_doctor_ok_with_missing_optional(tmp_path):
     for n in ("git", "config", "base", "claude"):
         assert by[n].ok and by[n].required
     assert by["config"].detail == "not present; defaults apply"
-    assert by["claude"].detail == "2.1.314"
+    assert by["claude"].detail == "2.1.314 (/usr/bin/claude)"
+    assert by["gitleaks"].detail.endswith("(/usr/bin/gitleaks)")
+    assert by["gh"].detail.endswith("(/usr/bin/gh)")
     assert not by["ruff"].ok and not by["ruff"].required
     assert "not installed" in by["ruff"].detail
     assert "uv tool install ruff" in by["ruff"].detail
@@ -148,7 +150,7 @@ def test_doctor_claude_missing(tmp_path):
 def test_doctor_broken_config(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n"})
     (repo / ".preflight").mkdir()
-    (repo / ".preflight" / "config.yaml").write_text("profile: [unclosed\n")
+    (repo / ".preflight" / "config.yaml").write_text("profile: [unclosed\n", encoding="utf-8")
     checks = run_doctor(repo, which=_fake_which, claude_version_fn=lambda: "2.1.314")
     by = {c.name: c for c in checks}
     assert not by["config"].ok
@@ -182,7 +184,7 @@ def test_doctor_reads_config_from_base_branch(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n",
                                 ".preflight/config.yaml": "version: 1\nprofile: chill\n"})
     _git(repo, "checkout", "-q", "-b", "feat")
-    (repo / ".preflight" / "config.yaml").write_text("version: 1\nprofile: assertive\n")
+    (repo / ".preflight" / "config.yaml").write_text("version: 1\nprofile: assertive\n", encoding="utf-8")
     by = {c.name: c for c in run_doctor(repo, which=_fake_which, claude_version_fn=lambda: "1")}
     assert by["config"].ok
     assert by["config"].detail == ".preflight/config.yaml ok (read from main, as review reads it)"
@@ -192,7 +194,7 @@ def test_doctor_reads_config_from_base_branch(tmp_path):
 def test_doctor_falls_back_to_working_tree_config_with_note(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n"})
     (repo / ".preflight").mkdir()
-    (repo / ".preflight" / "config.yaml").write_text("version: 1\nprofile: chill\n")
+    (repo / ".preflight" / "config.yaml").write_text("version: 1\nprofile: chill\n", encoding="utf-8")
     by = {c.name: c for c in run_doctor(repo, which=_fake_which, claude_version_fn=lambda: "1")}
     assert by["config"].ok
     assert by["config"].detail.startswith(".preflight/config.yaml not on main, so review uses")

@@ -7,13 +7,12 @@ import subprocess
 from pathlib import Path
 
 from preflight_review.errors import GitError
+from preflight_review.proc import run_bytes, run_text
 
 
 def _run(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, text=True
-        )
+        return run_text(["git", *args], cwd=cwd, capture_output=True)
     except (FileNotFoundError, NotADirectoryError) as exc:
         raise GitError(f"git {' '.join(args)}: {exc}") from exc
 
@@ -111,7 +110,7 @@ def blob_shas(cwd: Path, ref: str, paths: list[str]) -> dict[str, str | None]:
         return out
     stdin = "".join(f"{ref}:{p}\n" for p in batch)
     try:
-        proc = subprocess.run(
+        proc = run_bytes(
             ["git", "cat-file", "--batch-check"], cwd=cwd, input=stdin.encode("utf-8"),
             capture_output=True, check=False,
         )
@@ -130,8 +129,45 @@ def blob_shas(cwd: Path, ref: str, paths: list[str]) -> dict[str, str | None]:
     return out
 
 
+def worktree_blob_shas(root: Path, paths: list[str]) -> dict[str, str | None]:
+    """The blob sha git would store for each worktree file (None when it is not a regular file).
+
+    `git hash-object --stdin-paths` applies the path's filters (core.autocrlf, .gitattributes),
+    so a CRLF checkout of an LF blob hashes to that blob. One subprocess for all paths; a path
+    containing a newline cannot be sent line-wise and is left as None.
+    """
+    out: dict[str, str | None] = {p: None for p in paths}
+    batch = [p for p in out if "\n" not in p and (Path(root) / p).is_file()]
+    if not batch:
+        return out
+    stdin = "".join(f"{p}\n" for p in batch)
+    try:
+        proc = run_bytes(
+            ["git", "hash-object", "--stdin-paths"], cwd=root, input=stdin.encode("utf-8"),
+            capture_output=True, check=False,
+        )
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise GitError(f"git hash-object --stdin-paths: {exc}") from exc
+    if proc.returncode != 0:
+        raise GitError(
+            f"git hash-object --stdin-paths failed ({proc.returncode}): "
+            f"{proc.stderr.decode('utf-8', 'replace').strip()}"
+        )
+    shas = proc.stdout.decode("utf-8", "replace").split()
+    if len(shas) != len(batch):
+        # Pairing a short or long answer with the paths would give files the wrong blob, and a
+        # wrong match hides a file from review. Unknown (None) keeps every file reviewed.
+        return out
+    out.update(zip(batch, shas, strict=True))
+    return out
+
+
 def worktree_blob_sha(root: Path, path: str) -> str:
-    """Git's blob sha of the worktree file (equals git's for committed content); 'D' if absent."""
+    """SHA-1 of the worktree file's raw bytes in git's blob format; 'D' if absent.
+
+    No filters are applied, so under core.autocrlf it differs from git's blob for a CRLF file;
+    use worktree_blob_shas to compare against a stored blob.
+    """
     try:
         data = (Path(root) / path).read_bytes()
     except OSError:

@@ -26,7 +26,7 @@ _EMPTY = {"findings": [], "files_read_outside_packet": []}
 
 
 def fake(mutate=None) -> FakeBackend:
-    data = json.loads((FIXTURES / "run1.json").read_text())
+    data = json.loads((FIXTURES / "run1.json").read_text(encoding="utf-8"))
     if mutate:
         mutate(data)
     return FakeBackend(data, default=_EMPTY)
@@ -95,7 +95,7 @@ def test_respond_learn_appends_learning(reviewed):
     repo, sid = reviewed
     res = respond(repo, "F1", "wrong", "by design", learn=True)
     assert res.learning_id == "L1" and "committed" in res.message
-    text = (repo / ".preflight/learnings.md").read_text()
+    text = (repo / ".preflight/learnings.md").read_text(encoding="utf-8")
     assert re.search(rf"- id: L1 · date: .* · path: app/\*\* · from: F1 \({sid}\)", text)
     [l] = read_learnings(repo, None)
     assert l.text.startswith("Do not flag:") and "by design" in l.text
@@ -104,7 +104,7 @@ def test_respond_learn_appends_learning(reviewed):
 def test_responses_jsonl_line(reviewed):
     repo, sid = reviewed
     respond(repo, "F1", "didnt_matter", "meh")
-    lines = (repo / ".preflight/responses.jsonl").read_text().splitlines()
+    lines = (repo / ".preflight/responses.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     rec = json.loads(lines[0])
     assert rec["stable_id"] == sid and rec["run_id"] == "F1" and rec["label"] == "didnt_matter"
@@ -123,7 +123,7 @@ def test_learning_on_base_suppresses_renamed_finding(reviewed):
     repo, sid = reviewed
     respond(repo, "F1", "wrong", "by design", learn=True)
     _git(repo, "checkout", "-q", "main")
-    commit(repo, {".preflight/learnings.md": (repo / ".preflight/learnings.md").read_text()}, "learnings")
+    commit(repo, {".preflight/learnings.md": (repo / ".preflight/learnings.md").read_text(encoding="utf-8")}, "learnings")
     _git(repo, "checkout", "-q", BRANCH)
 
     def rename(d):

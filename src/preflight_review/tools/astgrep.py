@@ -99,7 +99,7 @@ def run_astgrep(
     if not files:
         return [], ToolStatus("ast-grep", True, version, False, note="no python files changed")
     started = time.monotonic()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         dirs = [str(rules_dir.resolve())] if own_rules else []
         if extra:
             extra_dir = Path(tmp) / "extra-rules"
@@ -108,7 +108,7 @@ def run_astgrep(
                 shutil.copyfile(p, extra_dir / p.name)
             dirs.append(str(extra_dir))
         sgconfig = Path(tmp) / "sgconfig.yml"
-        sgconfig.write_text("ruleDirs:\n" + "".join(f"  - {json.dumps(d)}\n" for d in dirs))
+        sgconfig.write_text("ruleDirs:\n" + "".join(f"  - {json.dumps(d)}\n" for d in dirs), encoding="utf-8")
         cmd = [binary, "scan", "--json=compact", "-c", str(sgconfig), "--",
                *[f.path for f in files]]  # `--`: paths are never flags
         code, out, err = run(cmd, scope.repo_root)

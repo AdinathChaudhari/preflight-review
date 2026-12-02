@@ -98,10 +98,10 @@ def test_dropped_jsonl(scope, tmp_path):
         k: tmp_path / v for k, v in {"md": "r/rev-01.md", "json": "r/rev-01.json",
                                      "manifest": "r/rev-01.manifest.json", "latest": "r/latest.md"}.items()}
     out = write_outputs(run, paths)
-    lines = out["dropped"].read_text().splitlines()
+    lines = out["dropped"].read_text(encoding="utf-8").splitlines()
     assert out["dropped"].name == "rev-01.dropped.jsonl" and len(lines) == 4
     assert all(isinstance(json.loads(x), dict) for x in lines)
-    md = out["md"].read_text()
+    md = out["md"].read_text(encoding="utf-8")
     assert f"Dropped: 4 (see {run.basename}.dropped.jsonl)" in md
 
 

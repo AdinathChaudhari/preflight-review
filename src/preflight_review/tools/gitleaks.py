@@ -86,7 +86,7 @@ def config_args(repo_root: Path) -> list[str]:
 
 
 def _scan(binary: str, args: list[str], repo_root: Path) -> str:
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         report = Path(tmp) / "report.json"
         cmd = [
             binary, *args, *config_args(repo_root), "-f", "json", "-r", str(report),
@@ -95,7 +95,7 @@ def _scan(binary: str, args: list[str], repo_root: Path) -> str:
         code, _, err = run(cmd, repo_root)
         if code not in (0, 1):
             raise ToolError(f"gitleaks failed (exit {code}): {err.strip()[:200]}")
-        return report.read_text() if report.exists() else ""
+        return report.read_text(encoding="utf-8") if report.exists() else ""
 
 
 def run_gitleaks(scope: Scope, config: Config) -> tuple[list[Finding], ToolStatus]:
@@ -124,7 +124,7 @@ def run_gitleaks(scope: Scope, config: Config) -> tuple[list[Finding], ToolStatu
         if files:
             # One `gitleaks dir` run over a temp copy; reported paths are
             # mapped back to repo-relative by stripping the temp prefix.
-            with tempfile.TemporaryDirectory() as snap:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as snap:
                 snap_root = Path(snap)
                 for f in files:
                     dest = snap_root / f.path

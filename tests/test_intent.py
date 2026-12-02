@@ -38,7 +38,7 @@ def test_intent_md_read(tmp_path):
     repo, scope = _setup(tmp_path)
     assert gather_intent(scope, Config()).intent_md is None
     (repo / ".preflight").mkdir()
-    (repo / ".preflight" / "intent.md").write_text("Goal: fix it\n")
+    (repo / ".preflight" / "intent.md").write_text("Goal: fix it\n", encoding="utf-8")
     assert gather_intent(scope, Config()).intent_md == "Goal: fix it\n"
 
 

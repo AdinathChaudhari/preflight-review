@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from preflight_review import gitutil
+from preflight_review import __version__, gitutil
 from preflight_review.config import (
     CONFIG_PATH,
     Config,
@@ -14,6 +14,7 @@ from preflight_review.config import (
     load_config,
 )
 from preflight_review.errors import GitError
+from preflight_review.install_check import commits_behind
 from preflight_review.model.backend import ModelRequest, claude_version
 from preflight_review.tools import base as tools_base
 from preflight_review.tools.base import INSTALL_HINTS, tool_version
@@ -115,7 +116,15 @@ def run_doctor(
         v = claude_version_fn()
         if v is None:
             return False, "claude CLI not found or not working"
-        return True, v
+        # The resolved path, so a Windows user can see whether an npm `.cmd` shim was found.
+        path = which("claude")
+        return True, f"{v} ({path})" if path else v
+
+    def version_check() -> tuple[bool, str]:
+        behind = commits_behind()
+        if behind:
+            return False, f"{__version__}, {behind} commits behind its upstream (git pull)"
+        return True, __version__
 
     checks = [
         _guard("git", True, git_check),
@@ -151,7 +160,7 @@ def run_doctor(
             path = which(name)
             if path is None:
                 return False, f"not installed (install: {INSTALL_HINTS[name]})"
-            return True, tool_version(path, cwd) or "installed"
+            return True, f"{tool_version(path, cwd) or 'installed'} ({path})"
 
         return inner
 
@@ -164,9 +173,10 @@ def run_doctor(
         path = which("gh")
         if path is None:
             return False, "not installed (used for PR number)"
-        return True, tool_version(path, cwd) or "installed (used for PR number)"
+        return True, f"{tool_version(path, cwd) or 'installed (used for PR number)'} ({path})"
 
     checks.append(_guard("gh", False, gh_check))
+    checks.append(_guard("preflight-review", False, version_check))
     return checks
 
 

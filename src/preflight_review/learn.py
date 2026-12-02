@@ -116,7 +116,7 @@ def apply_proposals(repo_root: Path, proposals: list[dict]) -> Path:
     if not path.is_file():
         raise PreflightError(f"{CONFIG_PATH} not found; run `preflight-review init` first")
     try:
-        data = yaml.safe_load(path.read_text()) or {}
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise PreflightError(f"{CONFIG_PATH} is not valid YAML: {exc}") from exc
     if not isinstance(data, dict):
@@ -129,5 +129,5 @@ def apply_proposals(repo_root: Path, proposals: list[dict]) -> Path:
         if entry not in existing:
             existing.append(entry)
     data["path_instructions"] = existing
-    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return path

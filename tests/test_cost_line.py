@@ -59,10 +59,10 @@ def test_report_run_section_has_cost_line_and_manifest_breakdown(tmp_path):
     branch(r, "feature/x")
     commit(r, {"app/service.py": SERVICE_BAD}, "change service")
     run, paths = review(r, backend())
-    md = paths["md"].read_text()
+    md = paths["md"].read_text(encoding="utf-8")
     line = next(x for x in md.splitlines() if x.startswith("- Cost: USD "))
     assert "by stage: " in line and "finder " in line and "by model: " in line
-    manifest = json.loads(paths["manifest"].read_text())
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
     assert sum(v["calls"] for v in manifest["calls_by_stage"].values()) == len(run.lane_results)
     assert set(manifest["calls_by_model"]) <= {"haiku", "sonnet", "opus", "fable", "unknown"}
 

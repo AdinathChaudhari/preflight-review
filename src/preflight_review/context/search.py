@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 from preflight_review.gitutil import ls_files
+from preflight_review.proc import run_text
 
 
 def _rg_search(
@@ -19,7 +19,7 @@ def _rg_search(
     for g in globs:
         cmd += ["-g", g]
     try:
-        proc = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True)
+        proc = run_text(cmd, cwd=repo_root, capture_output=True)
     except OSError:
         return None
     if proc.returncode not in (0, 1):

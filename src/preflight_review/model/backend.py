@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from preflight_review.errors import BackendError
+from preflight_review.proc import run_text
 
 
 @dataclass
@@ -73,7 +74,7 @@ class FakeBackend:
 
     @classmethod
     def from_file(cls, path: str | Path) -> "FakeBackend":
-        data = json.loads(Path(path).read_text())
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise BackendError(f"{path}: expected a JSON object")
         default = data.pop("__default__", None)
@@ -127,10 +128,10 @@ class FakeBackend:
         )
 
 
-def claude_version(claude_bin: str = "claude", runner=subprocess.run) -> str | None:
+def claude_version(claude_bin: str = "claude", runner=run_text) -> str | None:
     try:
         proc = runner(
-            [claude_bin, "--version"], capture_output=True, text=True, timeout=10
+            [claude_bin, "--version"], capture_output=True, timeout=10
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

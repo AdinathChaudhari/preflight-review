@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from preflight_review.proc import run_text
 from preflight_review.scope import FileChange, Scope
 
 INSTALL_HINTS = {
@@ -41,9 +42,7 @@ def which(name: str) -> str | None:
 
 def run(cmd: list[str], cwd: Path, timeout: int = 120) -> tuple[int, str, str]:
     """Run a command without a shell; returns (returncode, stdout, stderr)."""
-    proc = subprocess.run(
-        cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False
-    )
+    proc = run_text(cmd, cwd=cwd, capture_output=True, timeout=timeout, check=False)
     return proc.returncode, proc.stdout, proc.stderr
 
 
@@ -101,7 +100,7 @@ def rel_path(filename: str, repo_root: Path) -> str:
 
 def source_line(repo_root: Path, rel: str, line: int) -> str:
     try:
-        lines = (repo_root / rel).read_text(errors="replace").splitlines()
+        lines = (repo_root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
         return lines[line - 1].strip() if 1 <= line <= len(lines) else ""
     except OSError:
         return ""

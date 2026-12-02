@@ -80,7 +80,7 @@ class ReviewedCache:
     def _load(self) -> dict[str, dict]:
         if self._data is None:
             try:
-                data = json.loads(self.path.read_text())
+                data = json.loads(self.path.read_text(encoding="utf-8"))
                 self._data = (
                     {k: v for k, v in data.items() if isinstance(v, dict)}
                     if isinstance(data, dict) else {}
@@ -115,7 +115,7 @@ class ReviewedCache:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
             try:
-                with os.fdopen(fd, "w") as fh:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
                     json.dump(data, fh, indent=2, sort_keys=True)
                 os.replace(tmp, self.path)
             except BaseException:
