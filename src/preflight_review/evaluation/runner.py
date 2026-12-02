@@ -89,6 +89,17 @@ def _prefixed(findings: list[Finding], prefix: str) -> list[Finding]:
     return out
 
 
+def finding_brief(f: Finding) -> dict:
+    """What a clean-set result keeps of a finding: enough to judge false alarm vs real bug
+    after the eval clone is gone."""
+    return {
+        "file": f.file, "start_line": f.start_line,
+        "severity": getattr(f.severity, "value", str(f.severity)),
+        "category": getattr(f.category, "value", str(f.category)),
+        "source": f.source, "title": f.title, "claim": f.claim[:400],
+    }
+
+
 def _r(value):
     return round(value, 6) if isinstance(value, float) else value
 
@@ -304,6 +315,10 @@ def run_eval(
                     "unverified": unverified,
                     "cost_usd": _r(run.cost_usd), "outcome": run.outcome,
                     "incomplete_reasons": list(run.incomplete_reasons),
+                    # Each one is a false alarm or a bug the earlier review missed; keep them so
+                    # someone can tell which.
+                    "findings": [finding_brief(f) for f in run.policy.report],
+                    "unverified_findings": [finding_brief(f) for f in run.policy.unverified],
                 })
                 all_findings += list(run.policy.report)
 

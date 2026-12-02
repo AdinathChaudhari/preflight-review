@@ -201,6 +201,23 @@ def test_internal_contradiction_kept():
     assert kept == [f]
 
 
+def test_same_doc_data_integrity_contradiction_kept():
+    # A total and its breakdown disagree inside one changelog: a minor data_integrity
+    # finding with two quotes from the same doc is an internal contradiction, not a nit.
+    f = mk(file="CHANGELOG.md", s=12, e=14, cat=Category.data_integrity, sev=Severity.minor,
+           evidence=[Evidence("CHANGELOG.md", 12, "9 passed, 1 skipped"),
+                     Evidence("CHANGELOG.md", 14, "8 passed, 2 skipped (breakdown)")])
+    kept, _, dropped = prefilter([f], scope_of(_fc("CHANGELOG.md")), Config(), [])
+    assert kept == [f] and dropped == []
+
+
+def test_same_doc_maintainability_contradiction_still_dropped():
+    f = mk(file="CHANGELOG.md", s=12, e=14, cat=Category.maintainability, sev=Severity.trivial,
+           evidence=[Evidence("CHANGELOG.md", 12, "a"), Evidence("CHANGELOG.md", 14, "b")])
+    kept, _, dropped = prefilter([f], scope_of(_fc("CHANGELOG.md")), Config(), [])
+    assert kept == [] and dropped == [(f, "docs file")]
+
+
 def test_single_quote_or_style_in_same_doc_still_dropped():
     one = mk(file="docs/runbook.md", s=4, e=4,
              evidence=[Evidence("docs/runbook.md", 4, "three steps")])
@@ -313,3 +330,37 @@ def test_requirements_files_are_not_prose_docs():
     assert not is_prose_doc("requirements.txt") and not is_prose_doc("svc/requirements-dev.txt")
     assert not is_prose_doc("constraints.txt")
     assert is_prose_doc("docs/notes.txt") and is_prose_doc("README.md")
+
+
+def _stale_doc_finding(source, caused_by="a.py:5", lane=Lane.outside_diff):
+    # An unchanged doc line made stale by a changed code line (a.py is in the diff).
+    return mk(file="docs/api.md", s=40, e=40, cat=Category.contracts, sev=Severity.minor,
+              source=source, lane=lane, caused_by=caused_by,
+              title="Doc still says an unknown sort field returns 400",
+              evidence=[Evidence("docs/api.md", 40, "an unknown sort field returns 400"),
+                        Evidence("settings.py", 5, "return DEFAULT_OPTION")])
+
+
+def test_docs_claims_unchanged_doc_line_caused_by_changed_code_kept():
+    f = _stale_doc_finding("llm:docs_claims")
+    kept, _, dropped = run([f])
+    assert kept == [f] and dropped == []
+    assert f.lane == Lane.outside_diff and f.caused_by == "a.py:5"
+
+
+def test_docs_claims_caused_by_unchanged_line_demoted_not_dropped():
+    f = _stale_doc_finding("llm:docs_claims", caused_by="a.py:500")
+    kept, _, dropped = run([f])
+    assert kept == [f] and dropped == [] and f.lane == Lane.pre_existing
+
+
+def test_same_unchanged_doc_finding_from_ungated_lens_still_dropped():
+    kept, _, dropped = run([_stale_doc_finding("llm:correctness")])
+    assert kept == [] and dropped[0][1] == "docs file"
+
+
+def test_docs_claims_finding_on_code_file_not_exempt_from_anything():
+    # The gate is a prose-doc predicate: a finding on a source file is an ordinary finding.
+    f = mk(file="a.py", s=5, e=5, source="llm:docs_claims")
+    kept, _, dropped = run([f])
+    assert kept == [f] and dropped == []

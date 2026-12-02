@@ -1,0 +1,4 @@
+[
+  {"line_start": 10, "line_end": 10, "category": "contracts", "severity": "minor", "description": "The doc lists items_count as a response field, but serialize_order returns only id, status, total_cents and loyalty_points, and the exact-key test rejects any other key, so a client that reads items_count gets undefined."},
+  {"line_start": 25, "line_end": 25, "category": "contracts", "severity": "minor", "description": "The example response shows loyalty_points as 3, but the serializer always returns null for it, so a client developer who trusts the sample builds against a value the endpoint never serves."}
+]

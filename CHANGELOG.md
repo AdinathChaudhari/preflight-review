@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.4.0 — 2026-12-02
+Checks docs against code, and adds a false-alarm gate. Docs that disagree with the code were the largest group of misses in a review of real pull requests, and no lens asked about docs at all.
+
+- **`docs_claims` lens.** An auto, Sonnet lens that runs only when a prose doc changed, mixed code-and-doc diffs included. It reports a doc line the code contradicts:
+  - a stated fact (a field, status code, command, flag, count or path);
+  - a guarantee the code does not enforce;
+  - counts that disagree;
+  - a setup or run order that leaves out a step;
+  - an unchanged doc line made stale by a code change in this diff, reported `outside_diff` with `caused_by`.
+  Both sides must be quoted, at severity minor or above. Wording, style and missing docs for new features are never reported, and plan or spec docs are not held to code that does not exist yet. It sees the run's list of changed files. Cost is an estimated USD 0.05-0.20 more per packet that holds a prose doc.
+- **Prefilter.**
+  - A same-doc `data_integrity` contradiction is kept.
+  - `docs_review` allows an unchanged doc line when a changed code line caused it.
+  - Findings from the gated docs lens skip the docs drop.
+- **Correctness item (i) `[stale-comment]`:** a docstring in a changed file that states behaviour the changed code no longer has.
+- **Clean-set results keep each finding** (file, line, severity, title, claim), so a false alarm can be told apart from a real miss after the eval clone is gone. `eval/clean/cases.jsonl` stays empty in this repo; add your own merged PRs.
+- **Seeds.** Five new cases: `mixed_doc_count_mismatch`, `readme_stale_after_fix`, `doc_api_shape_drift`, `module_docstring_stale` and the clean control `doc_matches_code_ok`. A guard test keeps the prompt examples from copying the seeds.
+- **Real models.**
+  - The five docs seeds: 5 of 5 planted contradictions caught, 0 findings on the control.
+  - A private clean set of 6 merged PRs passed it: 0 judged false alarms, and its one critical still caught.
+- **Known limits.** The lens is gated per batch, so a doc served from the cache is not re-checked when a later round changes only code. No seed covers the `outside_diff` form.
+
 ## 1.3.0 — 2026-12-01
 Runs on Windows, says when the install is stale, and stops sending archive backup copies to the models. A user reported that on Windows 11 every lane failed with `[WinError 206] The filename or extension is too long`, files with an em dash or emoji were skipped as "no textual diff", and the run crashed printing its summary arrow. All three are fixed. A new CI matrix runs the tests on Windows, macOS and Linux, and all three pass.
 

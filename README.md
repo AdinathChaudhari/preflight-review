@@ -12,7 +12,7 @@ Social preview: docs/media/hero-glass.jpg (a compressed copy of docs/media/hero.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
-![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-informational)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-informational)
 
 <img src="docs/media/hero-rounded.png" width="720" alt="preflight-review: a paper airplane on a runway of code lines beside a checklist">
 
@@ -77,7 +77,7 @@ Suggested fix: Revert to the list form without a shell: subprocess.run(["pdfgen"
 1. **Scope** — diff against the merge base (committed, staged, unstaged, untracked), path filters, config and rules read from the **base branch** so a branch cannot rewrite its own review rules. An added file that is a byte-for-byte copy of the old version of a file you edited (an `archive/` backup) is kept away from the models and listed in the report; the tools still scan it (`backup_copies: review` turns this off).
 2. **Deterministic tools** — gitleaks, osv-scanner, ruff, ast-grep and zizmor (GitHub Actions) when installed, with actionlint and shellcheck as opt-ins, plus a built-in check that flags any committed `.env`, private key or credential file. Their findings are reported as tool-verified and never sent to a model verifier; ruff's test-noise rules (assert, hardcoded test passwords, temp paths, non-crypto random) are not reported on test files. A tool that should have run but is missing or fails marks the report `DEGRADED`.
 3. **Context packet** — changed hunks with the enclosing function, callers and callees, co-changed companions, CLAUDE.md / AGENTS.md (including parent folders), saved lessons. Large diffs are split into batches, **riskiest files first**, and the packet is a shared cached prefix so extra lenses cost cents.
-4. **Find** — batched Haiku triage calls (up to 20 files each) first approve trivial files. Files already reviewed under the same prompts are skipped (incremental by default; `--full` reviews everything). Then four Sonnet lenses (correctness, contracts and tests, data and concurrency, your rules); a Sonnet `deploy_ci` lens that runs only when the diff touches workflows, deploy manifests, Dockerfiles, shell scripts or runbooks; and a Sonnet security lane that must trace source to sink. Deep mode gives them more turns and higher effort, not a bigger model. Finders aim for recall: they report every candidate with a concrete failing input and leave filtering to the verifier. An empty answer must list what it checked; a lens that answers empty without reading anything is retried once.
+4. **Find** — batched Haiku triage calls (up to 20 files each) first approve trivial files. Files already reviewed under the same prompts are skipped (incremental by default; `--full` reviews everything). Then four Sonnet lenses (correctness, contracts and tests, data and concurrency, your rules); a Sonnet `deploy_ci` lens that runs only when the diff touches workflows, deploy manifests, Dockerfiles, shell scripts or runbooks; a Sonnet `docs_claims` lens that runs only when a prose doc changed and reports doc lines the code contradicts (wrong fields, counts, commands, promises, or docs left stale by a code change), never wording; and a Sonnet security lane that must trace source to sink. Deep mode gives them more turns and higher effort, not a bigger model. Finders aim for recall: they report every candidate with a concrete failing input and leave filtering to the verifier. An empty answer must list what it checked; a lens that answers empty without reading anything is retried once.
 5. **Verify** — fresh Sonnet agents read the code and vote CONFIRMED, REFUTED or UNKNOWN: two votes run first and, when they agree, that is the verdict; otherwise a third vote runs and the majority decides. Only a split on a critical finding (or a security finding at major or above) goes to one Opus adjudicator; any other split is reported as Unverified. Quick mode uses one Sonnet vote. Trivial and nitpick findings skip the verifier and are reported as unverified nits. In deep mode one Sonnet sweep per run then looks for anything the lenses missed, and its finds go through the same votes. Everything dropped goes to `.dropped.jsonl`.
 6. **Policy and report** — pre-existing issues hidden, no repeats across rounds, then the `.md`, `.json` and manifest are written.
 
@@ -151,7 +151,7 @@ No. It writes a report and stops. Give `.preflight/reviews/latest.md` to a separ
 Only to Claude, through your own `claude -p` login, the same as any Claude Code session. `gh` is asked only for the branch's PR number.
 
 **How good is it?**
-Seeded eval on 1.0: 7 of 7 planted bugs found, 9 of 9 findings real, 0 findings on the benign control ($1.43). The seeded set has grown to 25 planted bugs and 5 clean controls for 1.1 and has not been re-run on real models yet. Recall on large real diffs is not measured yet; see `docs/measurements.md`.
+Seeded eval on 1.0: 7 of 7 planted bugs found, 9 of 9 findings real, 0 findings on the benign control ($1.43). The seeded set has grown to 25 planted bugs and 5 clean controls for 1.1 and has not been re-run on real models yet. Recall on large real diffs is not measured yet; see `docs/measurements.md`. On 1.4, a docs-against-code seed set caught 5 of 5 planted contradictions with 0 findings on its clean control. On 6 real merged PRs that another AI reviewer had passed, preflight found 14 issues, including one critical auth bypass; every one was checked by hand or by a separate agent and judged real, with 0 false alarms.
 
 **Why not just use the built-in `/code-review`?**
 It does not run linters, persist findings across rounds, hide pre-existing issues or write a report file for another agent. `eval --set seeded --compare-bundled` runs both side by side.
@@ -160,6 +160,6 @@ It does not run linters, persist findings across rounds, hide pre-existing issue
 
 ## Status and docs
 
-v1.3.0, public, MIT licence ([LICENSE](LICENSE); third-party attributions in [NOTICE](NOTICE)). Changes: [`CHANGELOG.md`](CHANGELOG.md). Full command, config and eval reference: [`docs/reference.md`](docs/reference.md). Design: [`docs/design.md`](docs/design.md). Measurements: [`docs/measurements.md`](docs/measurements.md).
+v1.4.0, public, MIT licence ([LICENSE](LICENSE); third-party attributions in [NOTICE](NOTICE)). Changes: [`CHANGELOG.md`](CHANGELOG.md). Full command, config and eval reference: [`docs/reference.md`](docs/reference.md). Design: [`docs/design.md`](docs/design.md). Measurements: [`docs/measurements.md`](docs/measurements.md).
 
 Built on [Claude Code](https://claude.com/claude-code), [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [ruff](https://github.com/astral-sh/ruff), [ast-grep](https://ast-grep.github.io) and [rank-bm25](https://github.com/dorianbrown/rank_bm25).

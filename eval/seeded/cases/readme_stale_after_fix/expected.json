@@ -1,0 +1,3 @@
+[
+  {"line_start": 11, "line_end": 12, "category": "correctness", "severity": "minor", "description": "The README says sync falls back to the cached copy and exits 0 when the remote is unreachable, but the second commit made sync print an error and exit 2, so a cron job that relies on the documented fallback now fails."}
+]

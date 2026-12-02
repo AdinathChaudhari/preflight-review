@@ -291,10 +291,8 @@ def _run_dir(root: Path, basename: str) -> Path:
 
 
 def _gated_matches(lenses: list[str], paths: list[str]) -> list[str]:
-    """Path-gated lenses (in `lenses`) whose gate some path matches."""
-    return [
-        x for x in lenses if x in LENSES and LENSES[x].paths and lens_applies(LENSES[x], paths)
-    ]
+    """Gated lenses (in `lenses`) whose gate some path matches."""
+    return [x for x in lenses if x in LENSES and LENSES[x].gated and lens_applies(LENSES[x], paths)]
 
 
 def _rel(path: Path) -> str:
@@ -939,12 +937,14 @@ def run_review(
                         outcome = run_finders(
                             pkt, run_lenses, bconfig, backend, bscope, system_prompt,
                             index, lane_suffix=suffix, lens_note=lens_note,
+                        run_changed=all_paths,
                         )
                         sec = sec_future.result()
                 else:
                     outcome = run_finders(
                         pkt, run_lenses, bconfig, backend, bscope, system_prompt,
                         index, lane_suffix=suffix, lens_note=lens_note,
+                        run_changed=all_paths,
                     )
                 b_total = len(runnable) - len(outcome.gated) + (1 if sec is not None else 0)
                 b_failed = len(outcome.incomplete) + (len(sec.incomplete) if sec is not None else 0)

@@ -1,0 +1,3 @@
+[
+  {"line_start": 3, "line_end": 4, "category": "correctness", "severity": "minor", "description": "The module docstring says the balance is read after the transfer commits, outside the account lock, but the second commit moved the read inside the transaction under the lock, so the docstring describes behaviour the code no longer has."}
+]

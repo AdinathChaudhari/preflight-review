@@ -81,3 +81,7 @@ def test_versions_agree():
     floor = re.search(r"below (\d+\.\d+\.\d+)", body).group(1)
     requires = re.search(r"requires: preflight-review >= (\d+\.\d+\.\d+)", SKILL.read_text(encoding="utf-8")).group(1)
     assert __version__ == plugin == market == floor == requires
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    badge = re.search(r"version-(\d+\.\d+\.\d+)-", readme).group(1)
+    footer = re.search(r"^v(\d+\.\d+\.\d+), (?:private|public)", readme, re.M).group(1)
+    assert badge == footer == __version__

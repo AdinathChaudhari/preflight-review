@@ -1,0 +1,3 @@
+[
+  {"line_start": 5, "line_end": 6, "category": "data_integrity", "severity": "minor", "description": "The release notes summary says the review round closed 3 items, 2 fixed and 1 declined, but the lists below hold 1 fixed item and 2 declined items, so the two counts disagree."}
+]

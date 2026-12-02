@@ -27,7 +27,7 @@ def _offline(monkeypatch):
 
 def test_load_seeded_cases():
     cases = load_seeded_cases(CASES)
-    assert len(cases) == 31
+    assert len(cases) == 36
     assert [c.name for c in cases] == sorted(c.name for c in cases)
     by = {c.name: c for c in cases}
     assert by["benign_refactor"].expected == []
@@ -43,8 +43,8 @@ def test_load_seeded_missing_file(tmp_path):
 
 def test_seeded_cases_have_distinct_paths():
     cases = load_seeded_cases(CASES)
-    assert len(cases) == 31
-    assert len({c.file for c in cases}) == 31
+    assert len(cases) == 36
+    assert len({c.file for c in cases}) == 36
     assert all(c.file != "app/target.py" for c in cases)
     for c in cases:
         # Only backup_copy_skipped has a golden on a second file (an archive _INDEX.md).
@@ -165,11 +165,11 @@ def test_multi_commit_layout_validation(tmp_path):
 
 def test_run_eval_seeded_fake(tmp_path):
     res = run_eval("seeded", ROOT, backend_name="fake", judge=False, out_dir=tmp_path)
-    assert res["ep_recall"] == pytest.approx(27 / 28)
+    assert res["ep_recall"] == pytest.approx(32 / 33)
     assert res["precision"] == 1.0 and res["precision_reported"] == 1.0
     assert res["n_unverified"] == 0 and all(c["unverified"] == 0 for c in res["cases"])
     assert res["agreement_rate"] is None and res["judge"] == "none"
-    assert len(res["cases"]) == 31
+    assert len(res["cases"]) == 36
     # Verifier-stage seeds for classes the security verifier's exclusions used to refute.
     # Prefilter doc-scope seeds: a docs-only diff and a finding on a prompt file.
     # deploy_ci seeds: a workflow_run deploy, and a runbook-only diff kept by the path gate.
@@ -187,6 +187,13 @@ def test_run_eval_seeded_fake(tmp_path):
     assert len(stale["matched"]) == 1  # doc finding with code evidence survives the prefilter
     backup = next(c for c in res["cases"] if c["name"] == "backup_copy_skipped")
     assert len(backup["matched"]) == 2  # the live bug and the archive _INDEX.md claim
+    # docs_claims seeds: doc/code drift in mixed diffs, and a clean control that must stay silent.
+    for name, n in (("mixed_doc_count_mismatch", 1), ("readme_stale_after_fix", 1),
+                    ("doc_api_shape_drift", 2), ("module_docstring_stale", 1)):
+        case = next(c for c in res["cases"] if c["name"] == name)
+        assert len(case["matched"]) == n and not case["false_positives"], name
+    clean = next(c for c in res["cases"] if c["name"] == "doc_matches_code_ok")
+    assert clean["n_findings"] == 0 and not clean["matched"]
     on_disk = json.loads(Path(res["path"]).read_text(encoding="utf-8"))
     for key in ("set", "generated_at", "backend", "judge", "precision", "precision_reported",
                 "ep_recall", "snr", "snr_note", "f1", "n_findings", "n_goldens", "n_unverified",
@@ -223,7 +230,20 @@ def test_clean_loader_skips_comments(tmp_path):
     p.write_text('# comment\n\n{"repo_path": "/x", "base_sha": "a", "head_sha": "b", "note": "n"}\n', encoding="utf-8")
     rows = load_clean_cases(p)
     assert rows == [{"repo_path": "/x", "base_sha": "a", "head_sha": "b", "note": "n"}]
-    assert load_clean_cases(ROOT / "eval" / "clean" / "cases.jsonl") == []
+    for row in load_clean_cases(ROOT / "eval" / "clean" / "cases.jsonl"):
+        assert len(row["base_sha"]) == 40 and len(row["head_sha"]) == 40 and row["note"]
+
+
+def test_finding_brief_keeps_what_judges_a_false_alarm():
+    from preflight_review.evaluation.runner import finding_brief
+    from preflight_review.findings import Category, Finding, Severity
+
+    f = Finding(file="app/x.py", start_line=3, end_line=4, title="t", claim="c" * 500,
+                severity=Severity.major, category=Category.correctness)
+    b = finding_brief(f)
+    assert b == {"file": "app/x.py", "start_line": 3, "severity": "major", "category": "correctness",
+                 "source": "llm", "title": "t", "claim": "c" * 400}
+    json.dumps(b)
 
 
 def test_cli_eval_seeded(tmp_path, capsys, monkeypatch):
@@ -231,7 +251,7 @@ def test_cli_eval_seeded(tmp_path, capsys, monkeypatch):
     rc = main(["eval", "--set", "seeded", "--backend", "fake", "--no-judge", "--out", str(tmp_path)])
     assert rc == 0
     out = capsys.readouterr().out
-    assert "eval seeded: precision=1.000 ep_recall=0.964" in out
+    assert "eval seeded: precision=1.000 ep_recall=0.970" in out
     assert "precision_reported=1.000 unverified=0" in out
     assert list(tmp_path.glob("*-seeded.json"))
 
@@ -254,7 +274,7 @@ def test_run_eval_failed_runs_are_not_scored(tmp_path):
 
     res = run_eval("seeded", ROOT, backend=DeadBackend(), judge=False, out_dir=tmp_path)
     assert res["cases"] == []
-    assert len(res["failed"]) == 31
+    assert len(res["failed"]) == 36
     assert all("all lanes failed" in c["reasons"] for c in res["failed"])
     assert res["n_goldens"] == 0
 
@@ -278,7 +298,7 @@ def test_run_eval_paused_runs_are_not_scored(tmp_path):
 
     res = run_eval("seeded", ROOT, backend=LimitedBackend(), judge=False, out_dir=tmp_path)
     assert res["cases"] == [] and res["n_goldens"] == 0
-    assert len(res["failed"]) == 31
+    assert len(res["failed"]) == 36
     assert any(r.startswith("paused: usage limit") for r in res["failed"][0]["reasons"])
 
 
@@ -323,3 +343,22 @@ def test_eval_options_always_review_in_full(tmp_path):
     opts = _options(tmp_path, "main", "fake", None)
     assert opts.full is True and opts.yes is True
     assert _options(tmp_path, "main", "fake", {"mode": "quick"}).full is True
+
+
+def test_docs_claims_seeds_layout():
+    """The docs_claims seeds: right target files, two-commit shapes, and an empty clean control."""
+    cases = {c.name: c for c in load_seeded_cases(CASES)}
+    assert cases["doc_matches_code_ok"].expected == []
+    assert [len(cases[n].expected) for n in (
+        "mixed_doc_count_mismatch", "readme_stale_after_fix", "doc_api_shape_drift",
+        "module_docstring_stale")] == [1, 1, 2, 1]
+    for name in ("readme_stale_after_fix", "module_docstring_stale"):
+        assert len(cases[name].commits) == 2, name
+    # Mixed diffs: each doc seed changes code or tests next to the prose doc.
+    for name in ("mixed_doc_count_mismatch", "doc_api_shape_drift", "doc_matches_code_ok"):
+        changed = {p for _, files in cases[name].commits for p in files}
+        assert any(p.endswith(".md") for p in changed) and any(p.endswith(".py") for p in changed), name
+    # The stale docstring is an added line in the net diff: it is in the final file but not in base.
+    stale = cases["module_docstring_stale"]
+    assert "outside the account lock" in stale.after and "outside the account lock" not in stale.before
+    assert "tx.read_balance" in stale.after
