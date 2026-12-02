@@ -2451,6 +2451,469 @@
           "read archive/2026-12-01/_INDEX.md:1-4"
         ]
       }
+    },
+    "mixed_doc_count_mismatch": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "finder:docs_claims": {
+        "findings": [
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "start_line": 5,
+            "end_line": 6,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "data_integrity",
+            "severity": "minor",
+            "effort": "quick_win",
+            "title": "(c) Release notes summary counts disagree with the lists below it",
+            "claim": "The summary says the review round closed 3 items, 2 fixed and 1 declined, but the lists under it hold 1 fixed item and 2 declined items.",
+            "failure_scenario": "A reader of the release notes believes two review items were fixed, when only one was, and quotes the wrong totals.",
+            "why_it_matters": "The notes are the record of what the review round did, and the split is wrong.",
+            "suggested_fix": "Make the summary say 1 fixed and 2 declined, or move one item between the lists if the summary is right.",
+            "evidence": [
+              {
+                "file": "docs/RELEASE_NOTES.md",
+                "line": 5,
+                "quote": "Import hardening. The review round on the import branch closed 3 items:"
+              },
+              {
+                "file": "docs/RELEASE_NOTES.md",
+                "line": 10,
+                "quote": "- Reject a qty that is not a whole number, such as `2.5` or `ten`."
+              },
+              {
+                "file": "docs/RELEASE_NOTES.md",
+                "line": 15,
+                "quote": "- Skip blank rows silently; a blank row still reports its missing sku and qty."
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          }
+        ],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "verifier": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "line": 5,
+            "quote": "Import hardening. The review round on the import branch closed 3 items:"
+          },
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "line": 10,
+            "quote": "- Reject a qty that is not a whole number, such as `2.5` or `ten`."
+          }
+        ],
+        "reason": "Recounting the bullets gives 1 fixed and 2 declined, not 2 and 1.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read docs/RELEASE_NOTES.md:1-15"
+        ]
+      },
+      "verifier:security": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "line": 5,
+            "quote": "Import hardening. The review round on the import branch closed 3 items:"
+          },
+          {
+            "file": "docs/RELEASE_NOTES.md",
+            "line": 10,
+            "quote": "- Reject a qty that is not a whole number, such as `2.5` or `ten`."
+          }
+        ],
+        "reason": "Recounting the bullets gives 1 fixed and 2 declined, not 2 and 1.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read docs/RELEASE_NOTES.md:1-15"
+        ],
+        "confidence_10": 9
+      }
+    },
+    "readme_stale_after_fix": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "cli/README.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "finder:docs_claims": {
+        "findings": [
+          {
+            "file": "cli/README.md",
+            "start_line": 11,
+            "end_line": 12,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "correctness",
+            "severity": "minor",
+            "effort": "quick_win",
+            "title": "(a) README says sync falls back to the cache and exits 0, but sync now exits 2",
+            "claim": "cli/README.md says that when the remote is unreachable sync falls back to the cached copy and exits 0. The final cli/sync.py prints an error and raises SystemExit(2) instead of reading the cache.",
+            "failure_scenario": "An operator runs `tool sync` from cron without a wrapper, as the README suggests, expects a cached fallback and a zero exit, and gets a failed job during every outage.",
+            "why_it_matters": "The README describes a fallback that the review fix removed.",
+            "suggested_fix": "Rewrite the paragraph: a failed sync prints an error and exits 2, and `tool list` still reads the cache.",
+            "evidence": [
+              {
+                "file": "cli/README.md",
+                "line": 11,
+                "quote": "If the remote is unreachable, `sync` falls back to the cached copy, prints the cached"
+              },
+              {
+                "file": "cli/README.md",
+                "line": 12,
+                "quote": "items and exits 0. Run it from cron without a wrapper."
+              },
+              {
+                "file": "cli/sync.py",
+                "line": 11,
+                "quote": "        raise SystemExit(2) from exc"
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          }
+        ],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "cli/README.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "verifier": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "cli/README.md",
+            "line": 11,
+            "quote": "If the remote is unreachable, `sync` falls back to the cached copy, prints the cached"
+          },
+          {
+            "file": "cli/sync.py",
+            "line": 11,
+            "quote": "        raise SystemExit(2) from exc"
+          }
+        ],
+        "reason": "The final sync catches ConnectionError and exits 2; it never reads the cache.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read cli/sync.py:1-13",
+          "read cli/README.md:1-16"
+        ]
+      },
+      "verifier:security": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "cli/README.md",
+            "line": 11,
+            "quote": "If the remote is unreachable, `sync` falls back to the cached copy, prints the cached"
+          },
+          {
+            "file": "cli/sync.py",
+            "line": 11,
+            "quote": "        raise SystemExit(2) from exc"
+          }
+        ],
+        "reason": "The final sync catches ConnectionError and exits 2; it never reads the cache.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read cli/sync.py:1-13",
+          "read cli/README.md:1-16"
+        ],
+        "confidence_10": 9
+      }
+    },
+    "doc_api_shape_drift": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "docs/orders_api.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "finder:docs_claims": {
+        "findings": [
+          {
+            "file": "docs/orders_api.md",
+            "start_line": 10,
+            "end_line": 10,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "contracts",
+            "severity": "minor",
+            "effort": "quick_win",
+            "title": "(a) Doc lists items_count, which the response does not carry",
+            "claim": "docs/orders_api.md lists items_count as a field of GET /orders/{id}, but serialize_order returns only id, status, total_cents and loyalty_points, and the exact-key test pins that set.",
+            "failure_scenario": "A client developer reads items_count from the response, gets undefined, and ships a broken order summary.",
+            "why_it_matters": "The doc promises a field the endpoint never sends.",
+            "suggested_fix": "Remove items_count from the field list, or add it to the serializer and the test together.",
+            "evidence": [
+              {
+                "file": "docs/orders_api.md",
+                "line": 10,
+                "quote": "- `items_count`: number of line items."
+              },
+              {
+                "file": "app/orders/serializer.py",
+                "line": 8,
+                "quote": "        \"total_cents\": order.total_cents,"
+              },
+              {
+                "file": "tests/test_serializer_shape.py",
+                "line": 12,
+                "quote": "        \"loyalty_points\": None,"
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          },
+          {
+            "file": "docs/orders_api.md",
+            "start_line": 25,
+            "end_line": 25,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "contracts",
+            "severity": "minor",
+            "effort": "quick_win",
+            "title": "(a) Example response shows loyalty_points 3, but the endpoint always serves null",
+            "claim": "The example response in docs/orders_api.md shows \"loyalty_points\": 3, but serialize_order always returns None for loyalty_points.",
+            "failure_scenario": "A client developer builds against the sample, expects an integer, and crashes or shows wrong points when the real response carries null.",
+            "why_it_matters": "The sample is the shape people copy, and it does not match what is served.",
+            "suggested_fix": "Change the sample to \"loyalty_points\": null and say the field is not computed yet.",
+            "evidence": [
+              {
+                "file": "docs/orders_api.md",
+                "line": 25,
+                "quote": "  \"loyalty_points\": 3"
+              },
+              {
+                "file": "app/orders/serializer.py",
+                "line": 9,
+                "quote": "        \"loyalty_points\": None,  # not computed yet; always null"
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          }
+        ],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "docs/orders_api.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "verifier": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "docs/orders_api.md",
+            "line": 10,
+            "quote": "- `items_count`: number of line items."
+          },
+          {
+            "file": "app/orders/serializer.py",
+            "line": 8,
+            "quote": "        \"total_cents\": order.total_cents,"
+          }
+        ],
+        "reason": "The serializer has no items_count key and returns None for loyalty_points.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read app/orders/serializer.py:1-10",
+          "read tests/test_serializer_shape.py:1-13"
+        ]
+      },
+      "verifier:security": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "docs/orders_api.md",
+            "line": 10,
+            "quote": "- `items_count`: number of line items."
+          },
+          {
+            "file": "app/orders/serializer.py",
+            "line": 8,
+            "quote": "        \"total_cents\": order.total_cents,"
+          }
+        ],
+        "reason": "The serializer has no items_count key and returns None for loyalty_points.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read app/orders/serializer.py:1-10",
+          "read tests/test_serializer_shape.py:1-13"
+        ],
+        "confidence_10": 9
+      }
+    },
+    "module_docstring_stale": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "app/services/balance_snapshot.py",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "finder:correctness": {
+        "findings": [
+          {
+            "file": "app/services/balance_snapshot.py",
+            "start_line": 3,
+            "end_line": 4,
+            "caused_by": null,
+            "lane": "inline",
+            "category": "correctness",
+            "severity": "minor",
+            "effort": "quick_win",
+            "title": "(i) Docstring says the read is outside the lock; code reads inside it",
+            "claim": "The module docstring says the snapshot is read after the transfer commits, outside the account lock, but take_snapshot reads the balance with tx.read_balance inside the transaction, under the lock.",
+            "failure_scenario": "A maintainer relies on the docstring, believes the read holds no lock, and adds a slow call next to it that now runs under the account lock.",
+            "why_it_matters": "The docstring states the opposite of what the code does.",
+            "suggested_fix": "Rewrite the docstring: the balance is read inside the transaction, under the lock, so no transfer can land between commit and read.",
+            "evidence": [
+              {
+                "file": "app/services/balance_snapshot.py",
+                "line": 3,
+                "quote": "The snapshot is read after the transfer commits, outside the account lock, so a"
+              },
+              {
+                "file": "app/services/balance_snapshot.py",
+                "line": 4,
+                "quote": "slow statement render never holds the lock."
+              },
+              {
+                "file": "app/services/balance_snapshot.py",
+                "line": 14,
+                "quote": "        balance = tx.read_balance(account_id)"
+              }
+            ],
+            "bug_class_instances": [],
+            "rule_quote": null
+          }
+        ],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "app/services/balance_snapshot.py",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      },
+      "verifier": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "app/services/balance_snapshot.py",
+            "line": 3,
+            "quote": "The snapshot is read after the transfer commits, outside the account lock, so a"
+          },
+          {
+            "file": "app/services/balance_snapshot.py",
+            "line": 14,
+            "quote": "        balance = tx.read_balance(account_id)"
+          }
+        ],
+        "reason": "The final read is tx.read_balance inside the with block.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read app/services/balance_snapshot.py:1-15"
+        ]
+      },
+      "verifier:security": {
+        "verdict": "CONFIRMED",
+        "evidence": [
+          {
+            "file": "app/services/balance_snapshot.py",
+            "line": 3,
+            "quote": "The snapshot is read after the transfer commits, outside the account lock, so a"
+          },
+          {
+            "file": "app/services/balance_snapshot.py",
+            "line": 14,
+            "quote": "        balance = tx.read_balance(account_id)"
+          }
+        ],
+        "reason": "The final read is tx.read_balance inside the with block.",
+        "severity_adjusted": null,
+        "confidence": 5,
+        "checks_performed": [
+          "read app/services/balance_snapshot.py:1-15"
+        ],
+        "confidence_10": 9
+      }
+    },
+    "doc_matches_code_ok": {
+      "__default__": {
+        "findings": [],
+        "files_read_outside_packet": [],
+        "coverage": [
+          {
+            "file": "docs/shipments_api.md",
+            "symbol_or_hunk": "changed hunks",
+            "inputs_considered": "the diff and the code it calls",
+            "result": "checked"
+          }
+        ]
+      }
     }
   }
 }

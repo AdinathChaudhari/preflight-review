@@ -167,7 +167,7 @@ def test_docs_only_diff_gets_doc_consistency_review(tmp_path):
     be = FakeBackend(default=EMPTY_FINDER)
     run, _ = review(r, be)
     finders = sorted(c.role for c in be.calls if c.role.startswith("finder:"))
-    assert finders == ["finder:contracts_tests", "finder:correctness"]
+    assert finders == ["finder:contracts_tests", "finder:correctness", "finder:docs_claims"]
     assert not any(c.role.startswith("security") for c in be.calls)
     for c in be.calls:
         if c.role.startswith("finder:"):
@@ -334,6 +334,106 @@ def test_runbook_only_diff_reviewed_by_deploy_ci_even_with_docs_review_off(tmp_p
     assert "docs-only diff: path-gated lens only (deploy_ci)" in run.notes
     assert [f.title for f in run.policy.report] == ["Job applied before the old Job is deleted"]
     assert run.prefilter_dropped == []
+
+
+def _sub(tmp_path, name):
+    d = tmp_path / name
+    d.mkdir()
+    return d
+
+
+def _finder_roles(be):
+    return {c.role for c in be.calls if c.role.startswith("finder:")}
+
+
+def test_docs_claims_runs_when_a_prose_doc_changed_not_for_code_only(tmp_path):
+    # Mixed: a prose doc and code change together. The docs_claims lens runs and is told
+    # every changed file in the run; the docs-only doc-consistency note is not used.
+    r = make_repo(_sub(tmp_path, "m"), {"app/service.py": SERVICE_BASE, "README.md": "hi\n"})
+    branch(r, "feature/mixed")
+    commit(r, {"app/service.py": SERVICE_BAD, "README.md": "hi\n\nDiscount is applied once.\n"}, "m")
+    be = FakeBackend(default=EMPTY_FINDER)
+    run, _ = review(r, be)
+    assert "finder:docs_claims" in _finder_roles(be)
+    call = next(c for c in be.calls if c.role == "finder:docs_claims")
+    assert "- app/service.py" in call.prompt and "- README.md" in call.prompt
+    assert not any("doc-consistency" in c.prompt for c in be.calls)
+    assert "auto-enabled lens: docs_claims (changed files match its paths)" in run.notes
+
+    # Code only: no prose doc changed, no docs_claims call.
+    r2 = make_repo(_sub(tmp_path, "c"), {"app/service.py": SERVICE_BASE, "README.md": "hi\n"})
+    branch(r2, "feature/code")
+    commit(r2, {"app/service.py": SERVICE_BAD}, "c")
+    be2 = FakeBackend(default=EMPTY_FINDER)
+    review(r2, be2)
+    assert "finder:docs_claims" not in _finder_roles(be2)
+
+    # Docs only: runs too (like deploy_ci on a runbook), next to the doc-consistency review.
+    r3 = make_repo(_sub(tmp_path, "d"), {"app/service.py": SERVICE_BASE, "README.md": "hi\n"})
+    branch(r3, "feature/docs")
+    commit(r3, {"README.md": "hi\n\nDiscount is applied once.\n"}, "d")
+    be3 = FakeBackend(default=EMPTY_FINDER)
+    review(r3, be3)
+    assert "finder:docs_claims" in _finder_roles(be3)
+    assert any("doc-consistency" in c.prompt for c in be3.calls)
+
+
+def test_docs_claims_changed_file_list_covers_files_outside_the_review_scope(tmp_path):
+    # A whitespace-only change is skipped before any model stage, but it is still a changed
+    # file of the run: the lens is told about it.
+    r = make_repo(_sub(tmp_path, "w"), {"app/service.py": SERVICE_BASE, "README.md": "hi\n",
+                                        "app/util.py": "X = 1\n"})
+    branch(r, "feature/ws")
+    commit(r, {"app/service.py": SERVICE_BAD, "README.md": "hi\n\nOnce.\n",
+               "app/util.py": "X  =  1\n"}, "w")
+    be = FakeBackend(default=EMPTY_FINDER)
+    run, _ = review(r, be)
+    call = next(c for c in be.calls if c.role == "finder:docs_claims")
+    assert "app/util.py" not in run.reviewed_paths
+    assert "- app/util.py" in call.prompt
+
+
+def test_docs_claims_not_run_in_mixed_diff_when_docs_review_off(tmp_path):
+    r = make_repo(_sub(tmp_path, "o"), {
+        "app/service.py": SERVICE_BASE, "README.md": "hi\n",
+        ".preflight/config.yaml": "version: 1\ndocs_review: \"off\"\n",
+    })
+    branch(r, "feature/off")
+    commit(r, {"app/service.py": SERVICE_BAD, "README.md": "hi\n\nDiscount is applied once.\n"}, "o")
+    be = FakeBackend(default=EMPTY_FINDER)
+    review(r, be)
+    assert "finder:docs_claims" not in _finder_roles(be)
+
+
+def test_docs_claims_finding_on_unchanged_doc_line_survives_pipeline(tmp_path):
+    readme = "# Orders\n\nAn unknown discount code returns 422.\n"
+    r = make_repo(_sub(tmp_path, "s"), {"app/service.py": SERVICE_BASE, "README.md": readme,
+                                   "NOTES.md": "n\n"})
+    branch(r, "feature/stale")
+    commit(r, {"app/service.py": SERVICE_BAD, "NOTES.md": "n2\n"}, "s")
+    finding = {
+        "file": "README.md", "start_line": 3, "end_line": 3, "caused_by": "app/service.py:6",
+        "lane": "outside_diff", "category": "contracts", "severity": "minor",
+        "effort": "quick_win", "title": "README still describes the old discount behaviour",
+        "claim": "The README says an unknown code returns 422; the change applies the rate twice.",
+        "failure_scenario": "A client developer follows the README and handles a 422 that never comes.",
+        "why_it_matters": "The documented contract is wrong.",
+        "suggested_fix": "Update the README line.",
+        "evidence": [{"file": "README.md", "line": 3, "quote": "An unknown discount code returns 422."},
+                     {"file": "app/service.py", "line": 6, "quote": "return discounted * (1 - rate)"}],
+        "bug_class_instances": [], "rule_quote": None,
+    }
+    verdict = {"verdict": "CONFIRMED", "reason": "stale", "severity_adjusted": None,
+               "confidence": 5, "checks_performed": ["read"],
+               "evidence": [{"file": "README.md", "line": 3, "quote": "returns 422"}]}
+    be = FakeBackend(
+        {"finder:docs_claims": {**EMPTY_FINDER, "findings": [finding]}, "verifier": verdict},
+        default=EMPTY_FINDER,
+    )
+    run, _ = review(r, be)
+    assert "finder:docs_claims" in _finder_roles(be)
+    assert run.prefilter_dropped == []
+    assert [f.title for f in run.policy.report] == ["README still describes the old discount behaviour"]
 
 
 def test_docs_left_after_triage_skipped_when_docs_review_off(tmp_path):

@@ -10,7 +10,7 @@ CORE_PROMPT_NAMES = ("system", "lens_correctness", "lens_contracts_tests", "veri
                      "security", "verifier_security", "lens_data_concurrency",
                      "lens_rules_compliance", "triage", "triage_batch", "walkthrough",
                      "rerank", "judge", "propose", "adjudicator", "sweep", "docs_review",
-                     "lens_deploy_ci")
+                     "lens_deploy_ci", "lens_docs_claims")
 
 
 def _extension_prompt_names() -> tuple[str, ...]:

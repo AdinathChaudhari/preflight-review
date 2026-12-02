@@ -789,8 +789,6 @@
       "adjudicator": "0950e527a18eb7db25b5351ccf833ff6be85c92b",
       "docs_review": "2d551e82d271aa2a64733f4149e93d9d830dae26",
       "judge": "b52a04ac5b5a518ac4382211ada53ec7ae9c11eb",
-      "lens_clinical_content": "c1c6ffe549e3ab16fdf3c39f3625d73671e1d7b5",
-      "lens_clinical_content_verify": "f1ae00b6812640c5fc175d4a6d925b4e1a439bfe",
       "lens_contracts_tests": "1fd28bba10e15f28347dd4672e58b171b2a3de7a",
       "lens_correctness": "9e53e745f12b950df85588aaafa23ec284f0e730",
       "lens_data_concurrency": "17d8f1e8fb28dde016020a594343bad300647749",
@@ -819,7 +817,7 @@
     }
   },
   "merge_risk": "high",
-  "merge_risk_detail": "Merge risk: high \u2014 6 confirmed (5 critical/major), 0 unverified.",
+  "merge_risk_detail": "Merge risk: high — 6 confirmed (5 critical/major), 0 unverified.",
   "outcome": "complete",
   "pr_label": "PR-feature-par",
   "pre_existing": [],

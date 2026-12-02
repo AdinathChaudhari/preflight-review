@@ -44,10 +44,11 @@ def go(env, backend, lenses):
     return run_finders(packet, list(lenses), cfg, backend, scope, "SYS", index)
 
 
-def test_lens_registry_has_five_builtin_names():
+def test_lens_registry_has_six_builtin_names():
     builtin = set(LENSES) - set(extensions.lens_specs())
     assert builtin == {
         "correctness", "contracts_tests", "data_concurrency", "rules_compliance", "deploy_ci",
+        "docs_claims",
     }
 
 
@@ -105,9 +106,9 @@ def test_all_lenses_share_identical_system_prompt_with_packet(env):
     cfg.cache_warm_seconds = 5  # leader finishes (instantly) before followers submit
     b = FakeBackend(default=EMPTY)
     out = run_finders(packet, list(LENSES), cfg, b, scope, "SYS", index)
-    ungated = [x for x in LENSES if not LENSES[x].paths]
+    ungated = [x for x in LENSES if not LENSES[x].gated]
     assert len(b.calls) == len(ungated)
-    assert out.gated == [x for x in LENSES if LENSES[x].paths]  # app/service.py only
+    assert out.gated == [x for x in LENSES if LENSES[x].gated]  # app/service.py only
     systems = {c.system_prompt for c in b.calls}
     assert len(systems) == 1
     system = systems.pop()
@@ -264,6 +265,136 @@ def test_deploy_ci_prompt_checklist():
                    "workload-identity", "immutable", "--dry-run=server", "rollout status",
                    "set image", "--max-time", "timeout-minutes", "toJSON", "`status`"):
         assert needle in text, needle
+
+
+# ---------------------------------------------------------------- predicate gate, docs_claims
+
+
+@pytest.mark.parametrize("path,hit", [
+    ("README.md", True),
+    ("docs/api.md", True),
+    ("CHANGELOG.md", True),
+    ("notes/design.rst", True),
+    ("app/service.py", False),
+    ("requirements.txt", False),
+    ("prompts/agent/system.md", False),  # behaviour-changing file: risk tier source
+    ("CLAUDE.md", False),
+])
+def test_docs_claims_predicate_gate(path, hit):
+    assert lens_matches(LENSES["docs_claims"], path) is hit
+
+
+def test_docs_claims_is_gated_auto_and_a_docs_lens():
+    spec = LENSES["docs_claims"]
+    assert spec.gated and spec.auto and spec.docs_lens and spec.paths == ()
+    assert spec.model_key == "finder"
+    assert not LENSES["correctness"].gated and LENSES["deploy_ci"].gated
+
+
+def test_effective_lenses_adds_docs_claims_for_prose_doc_in_mixed_diff():
+    cfg = Config(lenses=["correctness"])
+    lenses, notes = effective_lenses(cfg, ["app/x.py"])
+    assert lenses == ["correctness"] and notes == []
+    lenses, notes = effective_lenses(cfg, ["app/x.py", "README.md"])
+    assert lenses == ["correctness", "docs_claims"]
+    assert notes == ["auto-enabled lens: docs_claims (changed files match its paths)"]
+
+
+def test_effective_lenses_docs_claims_off_under_docs_review_off_or_auto_lenses_off():
+    paths = ["app/x.py", "README.md"]
+    assert effective_lenses(Config(lenses=["correctness"], docs_review="off"), paths) == (
+        ["correctness"], [])
+    assert effective_lenses(Config(lenses=["correctness"], auto_lenses=False), paths) == (
+        ["correctness"], [])
+
+
+def _mixed_env(tmp_path, files):
+    tmp_path.mkdir()
+    repo = make_repo(tmp_path, {"README.md": "hi\n", "app/service.py": "def f():\n    return 1\n"})
+    branch(repo, "feat")
+    commit(repo, files, "change")
+    scope = resolve_scope(repo, "main")
+    cfg = Config(lenses=["correctness", "docs_claims"])
+    cfg.cache_warm_seconds = 0
+    packet = Packet(text="P", sections=[], diff_tokens=0, context_tokens=0, dropped=[], sha="x")
+    return repo, scope, cfg, packet
+
+
+def test_docs_claims_runs_only_when_a_prose_doc_changed(tmp_path):
+    code_only = {"app/service.py": "def f():\n    return 2\n"}
+    repo, scope, cfg, packet = _mixed_env(tmp_path / "a", code_only)
+    b = FakeBackend(default=EMPTY)
+    out = run_finders(packet, cfg.lenses, cfg, b, scope, "SYS", RepoIndex(repo, cache=False))
+    assert [c.role for c in b.calls] == ["finder:correctness"]
+    assert out.gated == ["docs_claims"]
+
+
+def test_docs_claims_runs_in_a_mixed_diff_with_changed_file_list(tmp_path):
+    mixed = {"app/service.py": "def f():\n    return 2\n", "README.md": "f returns 2\n"}
+    repo, scope, cfg, packet = _mixed_env(tmp_path / "b", mixed)
+    b = FakeBackend(default=EMPTY)
+    out = run_finders(
+        packet, cfg.lenses, cfg, b, scope, "SYS", RepoIndex(repo, cache=False),
+        run_changed=["app/service.py", "README.md", "other/batch.py"],
+    )
+    assert sorted(c.role for c in b.calls) == ["finder:correctness", "finder:docs_claims"]
+    assert out.gated == []
+    call = next(c for c in b.calls if c.role == "finder:docs_claims")
+    assert call.model == "sonnet"
+    assert "## Changed files in this run" in call.prompt
+    assert "- other/batch.py" in call.prompt  # the run's list, not only this batch's
+    other = next(c for c in b.calls if c.role == "finder:correctness")
+    assert "Changed files in this run" not in other.prompt
+
+
+def test_docs_claims_changed_file_list_defaults_to_batch_and_is_capped(tmp_path):
+    from preflight_review.stages.finders import CHANGED_FILES_CAP, changed_files_note
+
+    mixed = {"app/service.py": "def f():\n    return 2\n", "README.md": "f returns 2\n"}
+    repo, scope, cfg, packet = _mixed_env(tmp_path / "c", mixed)
+    b = FakeBackend(default=EMPTY)
+    run_finders(packet, ["docs_claims"], cfg, b, scope, "SYS", RepoIndex(repo, cache=False))
+    assert "- README.md" in b.calls[0].prompt and "- app/service.py" in b.calls[0].prompt
+    note = changed_files_note([f"f{i}.py" for i in range(CHANGED_FILES_CAP + 5)])
+    assert f"- f{CHANGED_FILES_CAP - 1}.py" in note and f"- f{CHANGED_FILES_CAP}.py" not in note
+    assert "and 5 more" in note
+
+
+def test_docs_claims_prompt_checklist():
+    text = prompts.load_prompt("lens_docs_claims")
+    for needle in ("(a)", "(b)", "(c)", "(d)", "(e)", "`outside_diff`", "`caused_by`",
+                   "Quote both sides", "`minor` or above", "Do not report", "Changed files",
+                   "migration"):
+        assert needle in text or needle.lower() in text.lower(), needle
+    for local_path in ("/Users/", "/home/", "C:\\"):
+        assert local_path not in text, local_path
+
+
+def test_correctness_prompt_has_stale_comment_item():
+    text = prompts.load_prompt("lens_correctness")
+    assert "(i) `[stale-comment]`" in text and "docstring" in text
+    # The seed's golden is scored on coarse category, so the item names the one it expects.
+    assert "Use category `correctness`" in text
+
+
+def test_docs_claims_prompt_skips_absent_code_in_design_docs():
+    text = prompts.load_prompt("lens_docs_claims")
+    assert "design, plan, spec or proposal doc" in text
+
+
+@pytest.mark.parametrize("prompt", ["lens_docs_claims", "lens_correctness", "docs_review"])
+def test_doc_prompts_do_not_echo_seeded_cases(prompt):
+    """A prompt example that copies a seed makes the seed test copying, not the checklist."""
+    text = prompts.load_prompt(prompt).lower()
+    for token in ("items_count", "loyalty_points", "cached copy", "cached data",
+                  "outside the lock", "inside the transaction", "release notes", "failed sync",
+                  "page_size"):
+        assert token not in text, token
+
+
+def test_docs_review_prompt_allows_unchanged_doc_line_caused_by_changed_code():
+    text = prompts.load_prompt("docs_review")
+    assert "outside_diff" in text and "caused_by" in text
 
 
 def test_extension_detector_failure_is_skipped(monkeypatch, tmp_path):

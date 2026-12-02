@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -12,7 +13,7 @@ from preflight_review import findings as findings_mod
 from preflight_review import prompts
 from preflight_review.config import Config, split_call_cap, stage_effort
 from preflight_review.context.packer import Packet
-from preflight_review.context.risk import risk_tier
+from preflight_review.context.risk import is_prose_doc, risk_tier
 from preflight_review.context.symbols import RepoIndex
 from preflight_review.errors import ConfigError, SchemaError
 from preflight_review.extensions import AutoEnable
@@ -34,11 +35,24 @@ class LensSpec:
     # that matches one, and its findings on matching docs are exempt from the docs drop.
     # Empty = no gate.
     paths: tuple[str, ...] = ()
+    # Predicate gate: a path passes when it returns True. Combined with `paths` by OR; a lens
+    # with either is gated (docs_claims gates on is_prose_doc, which no glob list can express).
+    predicate: Callable[[str], bool] | None = None
+    # A docs lens: not auto-added under docs_review: off (a prose doc must not switch on
+    # model review the user turned off).
+    docs_lens: bool = False
+    # The run's full list of changed files is appended to this lens's prompt, so it can
+    # search unchanged files for lines the change made stale.
+    wants_changed_files: bool = False
     # Added to the run (config auto_lenses) when a changed file matches `paths`, even if
     # config.lenses does not list it.
     auto: bool = False
     # Prompt appended to the verifier brief for this lens's findings.
     verifier_addendum: str | None = None
+
+    @property
+    def gated(self) -> bool:
+        return bool(self.paths) or self.predicate is not None
 
 
 DEPLOY_CI_PATHS: tuple[str, ...] = (
@@ -74,6 +88,10 @@ LENSES: dict[str, LensSpec] = {
         "rules_compliance", "lens_rules_compliance", model_key="finder_rules"
     ),
     "deploy_ci": LensSpec("deploy_ci", "lens_deploy_ci", paths=DEPLOY_CI_PATHS, auto=True),
+    "docs_claims": LensSpec(
+        "docs_claims", "lens_docs_claims", predicate=is_prose_doc, auto=True,
+        docs_lens=True, wants_changed_files=True,
+    ),
 }
 
 # Lenses that run the doc-consistency review on a docs-only diff (first one is the fallback
@@ -111,12 +129,16 @@ def _glob(pattern: str):
 
 def lens_matches(spec: LensSpec, path: str) -> bool:
     """True when `path` passes the lens's path gate (always true for an ungated lens)."""
-    return not spec.paths or any(_glob(p).match(path) for p in spec.paths)
+    if not spec.gated:
+        return True
+    return any(_glob(p).match(path) for p in spec.paths) or bool(
+        spec.predicate is not None and spec.predicate(path)
+    )
 
 
 def lens_applies(spec: LensSpec, paths: list[str]) -> bool:
     """True when the lens has no gate or some changed path matches it."""
-    return not spec.paths or any(lens_matches(spec, p) for p in paths)
+    return not spec.gated or any(lens_matches(spec, p) for p in paths)
 
 
 def source_lens(source: str) -> LensSpec | None:
@@ -142,7 +164,9 @@ def effective_lenses(
         if added:
             notes.append(f"auto-enabled lenses: {', '.join(added)} ({hit.reason})")
     for name, spec in LENSES.items():
-        if spec.auto and name not in lenses and spec.paths and lens_applies(spec, paths):
+        if spec.docs_lens and config.docs_review == "off":
+            continue
+        if spec.auto and name not in lenses and spec.gated and lens_applies(spec, paths):
             lenses.append(name)
             notes.append(f"auto-enabled lens: {name} (changed files match its paths)")
     return lenses, notes
@@ -270,6 +294,18 @@ def packet_system_prompt(system_prompt: str, packet: Packet | None) -> str:
     return system_prompt.rstrip("\n") + "\n\n" + PACKET_HEADING + packet.text
 
 
+CHANGED_FILES_CAP = 200
+
+
+def changed_files_note(paths: list[str]) -> str:
+    """Prompt section listing every file this run changes (capped; the lens can read more)."""
+    shown = paths[:CHANGED_FILES_CAP]
+    lines = "\n".join(f"- {p}" for p in shown)
+    more = len(paths) - len(shown)
+    tail = f"\n- ... and {more} more" if more > 0 else ""
+    return f"## Changed files in this run\n\n{lines}{tail}\n"
+
+
 def run_finders(
     packet: Packet,
     lenses: list[str],
@@ -280,9 +316,11 @@ def run_finders(
     index: RepoIndex,
     lane_suffix: str = "",
     lens_note: str = "",
+    run_changed: list[str] | None = None,
 ) -> FinderOutcome:
     """Run each lens once on the packet. `lens_note` is appended to every lens prompt
-    (the doc-consistency instruction for docs-only diffs)."""
+    (the doc-consistency instruction for docs-only diffs). `run_changed` is the run's list
+    of changed files (all batches); a lens with `wants_changed_files` gets it in its prompt."""
     runnable, skipped = validate_lenses(lenses)
     out = FinderOutcome(skipped_lenses=skipped)
     changed = [f.path for f in scope.files]
@@ -300,6 +338,8 @@ def run_finders(
         prompt = prompts.render(spec.prompt_file)
         if lens_note:
             prompt = prompt.rstrip("\n") + "\n\n" + lens_note
+        if spec.wants_changed_files:
+            prompt = prompt.rstrip("\n") + "\n\n" + changed_files_note(run_changed or changed)
         if retry:
             prompt += SHALLOW_RETRY_NOTE
         model = config.models.finder_deep if retry else finder_model(config, spec)

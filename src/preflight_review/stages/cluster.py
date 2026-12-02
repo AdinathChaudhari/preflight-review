@@ -23,7 +23,7 @@ from preflight_review.stages.finders import lens_matches, source_lens
 # findings are dropped (see _low_signal_doc).
 DOCS_HEAVY_SHARE = 0.5
 _DOC_KEEP_CATEGORIES = {Category.correctness, Category.contracts, Category.data_integrity}
-_INTERNAL_CATEGORIES = {Category.correctness, Category.contracts}
+_INTERNAL_CATEGORIES = {Category.correctness, Category.contracts, Category.data_integrity}
 
 COARSE: dict[Category, str] = {
     Category.security: "security",
@@ -86,9 +86,10 @@ def _cites_changed_file(f: Finding, scope: Scope, docs_review: str = "auto") -> 
 
     Kept: evidence in any *other* file changed in this diff, code or doc (a doc-code
     drift claim, or a doc-vs-doc contradiction such as two status files disagreeing),
-    or at least 2 quotes from the doc itself in category correctness or contracts (an
-    internal contradiction). File-level on purpose: when code is added then removed on
-    the branch, the cited line is unchanged context, but its file is still in the diff.
+    or at least 2 quotes from the doc itself in category correctness, contracts or
+    data_integrity (an internal contradiction, such as a total that disagrees with its
+    list). File-level on purpose: when code is added then removed on the branch, the
+    cited line is unchanged context, but its file is still in the diff.
 
     Under docs_review auto|on, a finding anchored on a changed line of the doc may also
     cite an unchanged file that exists in the repository: new doc text that contradicts
@@ -109,10 +110,11 @@ def _cites_changed_file(f: Finding, scope: Scope, docs_review: str = "auto") -> 
 
 
 def _gated_lens_doc(f: Finding) -> bool:
-    """A finding from a path-gated lens on a file inside its gate (a deploy runbook for
-    deploy_ci): reviewing those docs is the lens's job, so the docs drop does not apply."""
+    """A finding from a gated lens on a file inside its gate (a deploy runbook for deploy_ci,
+    any prose doc for docs_claims): reviewing those docs is the lens's job, so the docs drop
+    does not apply. The lens prompt holds the bar (severity, both sides quoted)."""
     spec = source_lens(f.source)
-    return spec is not None and bool(spec.paths) and lens_matches(spec, f.file)
+    return spec is not None and spec.gated and lens_matches(spec, f.file)
 
 
 def docs_share(scope: Scope) -> float:

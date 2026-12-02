@@ -1,4 +1,4 @@
-<!-- preflight-review prompt: lens_correctness v3 | adapted from: research/v1/anthropic/02-code-review-plugin-prompt.md; preflight miss sweep 2026-11-06 | retrieved 2026-11-06 -->
+<!-- preflight-review prompt: lens_correctness v4 | adapted from: research/v1/anthropic/02-code-review-plugin-prompt.md; preflight miss sweep 2026-11-06; preflight misses review 2026-12-01 | retrieved 2026-11-06 -->
 Lens: correctness and root cause.
 
 Find inputs or states where the changed code gives a wrong result, raises, corrupts data, or breaks a caller listed in the packet. Then ask of each fix or workaround in the change: does it address the root cause, or only hide the symptom? Report a symptom-only fix when you can show the cause still fires.
@@ -13,8 +13,9 @@ Check each of these on changed code. Each item names its bug class: when a class
 - (f) `[rerun]` Re-running a repair, migration or seed script on its own output: the second run duplicates, corrupts or fails.
 - (g) `[overwrite]` An overwrite path that keeps stale fields from the old record; a soft-delete flag that list or lookup queries do not filter on.
 - (h) `[cwd-path]` A path resolved against the current working directory where sibling scripts resolve it from `__file__`, so the script breaks when run from another directory.
+- (i) `[stale-comment]` A docstring or comment in a changed file that states behaviour the changed code no longer has: it says the cache entry is deleted before the row is written, and the change now deletes it after the write; it says a function needs an id and the change made it read another field; it says the function returns an empty list when nothing matches, and the change made it return `None`. Use category `correctness`: the comment states a false fact about the code. Report it only when the stated behaviour is false, never when it is merely vague or could be worded better, and quote both the docstring line and the code line that contradicts it. Check the module docstring and the docstrings of changed functions, not only the lines the diff touched.
 
-These are exceptions to the input-dependence rule only when the failing input is shown to be reachable. For each one, name a concrete failing input in failure_scenario (`null`, `NaN`, a CRLF line, `v10`, a second run) and quote the line that parses, sorts, exits or resolves it.
+These are exceptions to the input-dependence rule only when the failing input is shown to be reachable. For each one, name a concrete failing input in failure_scenario (`null`, `NaN`, a CRLF line, `v10`, a second run) and quote the line that parses, sorts, exits or resolves it. Item (i) has no failing input: its failure_scenario names the reader who relies on the stale comment and what they get wrong.
 
 For each finding, return the fields defined by the finder schema: file, start_line, end_line, caused_by, lane, category, severity, effort, title, claim, failure_scenario, why_it_matters, suggested_fix, evidence (each with file, line, quote), bug_class_instances, rule_quote, and optionally finder_confidence. Also return files_read_outside_packet and coverage.
 
