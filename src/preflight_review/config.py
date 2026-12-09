@@ -129,6 +129,10 @@ DEFAULT_DEEP_PATHS = [
 @dataclass
 class AutoConfig:
     deep_paths: list[str] = field(default_factory=lambda: list(DEFAULT_DEEP_PATHS))
+    # A crucial path reviewed cleanly at deep depth on this branch is reviewed at standard
+    # depth in later rounds (fix rounds). A new crucial path still goes deep. --full and an
+    # explicit --mode ignore it.
+    deep_once: bool = True
 
 
 MIN_PACKET_TOKENS = 2000
@@ -174,7 +178,12 @@ class Config:
     # Wall-clock limit per claude -p call: a Sonnet lane past 25 min is hung. A timeout fails
     # the lane and the report lists it under Not reviewed.
     call_timeout_s: int = 1500
-    max_rounds: int = 3
+    # Past this round a review needs --over-limit (at a terminal: the depth menu asks).
+    # null = no round limit.
+    max_rounds: int | None = 3
+    # Ask before a run that would take this branch's total model spend (every earlier run on
+    # the branch plus this run's estimate) above this; no TTY: not started. null = never.
+    branch_confirm_above_usd: float | None = 10.0
     verify_cmd: str | None = None
     rules_file: str = ".preflight/RULES.md"
     guidelines: GuidelinesConfig = field(default_factory=GuidelinesConfig)
@@ -247,7 +256,8 @@ backend: cli                 # claude -p subprocess
 budget_usd: null             # e.g. 5.0 caps the run (and each call); null = no cap
 confirm_above_usd: 5         # above this, offer a depth menu first; no TTY: not started
 call_timeout_s: 1500         # wall-clock limit per claude -p call (a lane past 25 min is hung)
-max_rounds: 3                # advisory: past this round the report suggests a step back
+max_rounds: 3                # past this round a review needs --over-limit; null = no limit
+branch_confirm_above_usd: 10 # ask before the branch's total spend passes this; no TTY: not started
 verify_cmd: null             # e.g. "python -m pytest -q -x"; shown to the agent, never run by preflight, so no shell or argv rules apply
 rules_file: .preflight/RULES.md
 guidelines:
@@ -303,6 +313,7 @@ learnings:
   cap: 20
 auto:                        # mode auto: deep if any changed path matches, else standard
                              # (tests, eval, fixtures and docs never count)
+  deep_once: true            # a path reviewed deep once on a branch is standard in later rounds
   deep_paths: ["**/migrations/**", "**/alembic/**", "**/*.sql",
                "**/auth/**", "**/*auth*.py", "**/security/**", "**/permissions*",
                "**/.env*", "**/*secret*", "**/*credential*",

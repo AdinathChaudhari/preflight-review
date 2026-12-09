@@ -342,6 +342,8 @@ def test_eval_options_always_review_in_full(tmp_path):
 
     opts = _options(tmp_path, "main", "fake", None)
     assert opts.full is True and opts.yes is True
+    # Branch limits (1.5.0) are for fix loops: an eval is a deliberate, measured run.
+    assert opts.over_limit is True
     assert _options(tmp_path, "main", "fake", {"mode": "quick"}).full is True
 
 

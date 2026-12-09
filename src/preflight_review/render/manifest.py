@@ -33,6 +33,7 @@ def build_manifest(run: RunResult) -> dict:
         "mode_resolved": _mode_resolved(run),
         **extra,
         "crucial_paths": list(run.crucial_paths[:MANIFEST_CRUCIAL_CAP]),
+        "deep_once": list(run.deep_once[:MANIFEST_CRUCIAL_CAP]),
         "estimate": (
             {
                 "usd": round(run.estimate.usd, 2), "minutes": run.estimate.minutes,

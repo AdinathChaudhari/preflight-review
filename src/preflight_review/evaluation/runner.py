@@ -72,12 +72,14 @@ def _options(repo: Path, base: str, backend_name: str, overrides: dict | None, *
     unknown = set(overrides or {}) - _SAFE_OVERRIDES
     if unknown:
         raise ConfigError(f"unsupported eval config override(s): {sorted(unknown)}")
-    # yes: an eval is started on purpose and has no terminal to confirm a large case on.
+    # yes, over_limit: an eval is started on purpose and has no terminal to confirm a large
+    # case on; the branch limits guard fix loops, not a measured run.
     # mode: evals measure full depth (deep) so runs stay comparable; auto would send
     # seeds without crucial paths to standard. An explicit "mode" override still wins.
     return ReviewOptions(
         repo_root=repo, base=base, full=True, include_worktree=False,
-        backend_name=backend_name, yes=True, **{"mode": "deep", **kw, **extra},
+        backend_name=backend_name, yes=True, over_limit=True,
+        **{"mode": "deep", **kw, **extra},
     )
 
 

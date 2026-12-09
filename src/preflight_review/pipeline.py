@@ -67,6 +67,7 @@ from preflight_review.gitutil import (
     worktree_blob_sha,
 )
 from preflight_review.install_check import stale_note
+from preflight_review.ledger import BranchLedger, load_ledger, save_ledger
 from preflight_review.model import FakeBackend, ModelResult, claude_version
 from preflight_review.model.limits import BreakerBackend, is_paused, load_calls
 from preflight_review.naming import pr_label, report_basename, report_paths
@@ -140,6 +141,10 @@ class ReviewOptions:
     json_stdout: bool = False
     yes: bool = False  # skip the confirm_above_usd depth menu
     resume: bool = False  # reuse the saved calls of a run paused by the usage limit
+    # Run past `max_rounds` or `branch_confirm_above_usd`. Apart from --yes on purpose: --yes
+    # only answers the per-run depth menu, so a fix loop that always passes it still stops
+    # at the branch limits and a human decides.
+    over_limit: bool = False
 
 
 def choose_tty(menu: str) -> str | None:
@@ -174,6 +179,26 @@ def rerun_command(opts: ReviewOptions, *extra: str) -> str:
     if opts.budget_usd is not None:
         parts += ["--budget-usd", f"{opts.budget_usd:g}"]
     return " ".join(parts + list(extra))
+
+
+def branch_limits(config: Config, round_no: int, led: BranchLedger, est_usd: float) -> list[str]:
+    """Why this run needs --over-limit: past `max_rounds`, or the branch's total spend plus
+    this run's estimate is above `branch_confirm_above_usd`. Empty: within both."""
+    out: list[str] = []
+    if config.max_rounds is not None and round_no > config.max_rounds:
+        out.append(
+            f"round {round_no} is past max_rounds {config.max_rounds} on this branch "
+            "(batch the fixes; review again only when the branch is ready)"
+        )
+    cap = config.branch_confirm_above_usd
+    # Only once the branch has spent something: a large first review is the per-run
+    # confirm_above_usd menu's question (answered by --yes), not a runaway fix loop.
+    if cap is not None and led.runs > 0 and led.spent_usd + est_usd > cap:
+        out.append(
+            f"this branch has spent ~USD {led.spent_usd:.2f} over {led.runs} run(s); this run "
+            f"(est. ~USD {est_usd:.2f}) takes it past branch_confirm_above_usd ${cap:g}"
+        )
+    return out
 
 
 def select_backend(opts: ReviewOptions, config: Config):
@@ -429,6 +454,8 @@ def run_review(
     state = load_state(root)
     branch_key = branch or "HEAD"
     bs = state.branches.setdefault(branch_key, BranchState())
+    ledger = load_ledger(root)
+    led = ledger.setdefault(branch_key, BranchLedger())
     filters = list(config.path_filters) + INTERNAL_FILTERS
     # Always the whole base...HEAD diff: what was already reviewed is skipped per file
     # (reviewed-file cache below), not by moving the diff start.
@@ -506,6 +533,17 @@ def run_review(
     stale = stale_note()
     if stale:
         notes.append(stale)
+    if scope.eol_only:
+        shown = ", ".join(scope.eol_only[:10]) + (" ..." if len(scope.eol_only) > 10 else "")
+        notes.append(
+            f"end-of-line whitespace only (CRLF/LF or trailing spaces), not reviewed: "
+            f"{len(scope.eol_only)} file(s) ({shown}); a whole-file CRLF flip usually means "
+            "core.autocrlf or the editor's line-ending setting"
+        )
+    if led.runs:
+        notes.append(
+            f"branch spend before this run: ~USD {led.spent_usd:.2f} over {led.runs} run(s)"
+        )
     packet = None
     tool_statuses: list = []
     lane_results: dict[str, ModelResult] = {}
@@ -550,25 +588,51 @@ def run_review(
     # reviewed cleanly before, under the same prompts, depth, lenses and guidelines, is not
     # reviewed again; the report lists it under Reviewed earlier. --full reads no entry.
     file_modes = {p: file_mode(config, p) for p in all_paths}
+    # Deep once: under auto, a crucial path already reviewed cleanly at deep depth on this
+    # branch is reviewed at standard depth now (a fix round). A new crucial path still goes
+    # deep. --full and an explicit --mode skip this.
+    deep_once: set[str] = set()
+    if config.mode == "auto" and config.auto.deep_once and not opts.full and led.deep_reviewed:
+        done = set(led.deep_reviewed)
+        deep_once = {p for p in all_paths if file_modes[p] == "deep" and p in done}
+        for p in deep_once:
+            file_modes[p] = "standard"
+        if deep_once:
+            notes.append(
+                f"deep once: {len(deep_once)} crucial file(s) reviewed deep earlier on this "
+                "branch run at standard depth (--full or --mode deep to go deep again)"
+            )
     reviewed_cache = ReviewedCache(root)
     guide_memo: dict[str, str] = {}
     blobs: dict[str, tuple[str | None, str]] = {}
     cache_keys: dict[str, str] = {}
+    # A demoted file's earlier deep review still counts as a cache hit: deep covers standard.
+    deep_keys: dict[str, str] = {}
     if scope.files:
         try:
             blobs = _blob_pairs(root, scope)
             cache_keys = _cache_keys(
                 root, scope, config, lens_list, file_modes, blobs, resolved_base, guide_memo
             )
+            if deep_once:
+                deep_keys = _cache_keys(
+                    root, dataclasses.replace(
+                        scope, files=[fc for fc in scope.files if fc.path in deep_once]
+                    ),
+                    config, lens_list, dict.fromkeys(deep_once, "deep"), blobs, resolved_base,
+                    guide_memo,
+                )
         except GitError as e:
             notes.append(f"reviewed-file cache not used: {e}")
-            blobs, cache_keys = {}, {}
+            blobs, cache_keys, deep_keys = {}, {}, {}
     def lookup_hits(keys: dict[str, str]) -> dict[str, dict]:
         found: dict[str, dict] = {}
         if opts.full:
             return found
         for p, key in keys.items():
             entry = reviewed_cache.get(key)
+            if entry is None and p in deep_keys:
+                entry = reviewed_cache.get(deep_keys[p])
             # Its findings must still be tracked on this branch, so they can be carried
             # forward under Previously reported (an entry from another branch may not be).
             if entry is not None and all(sid in bs.findings for sid in entry.get("findings") or []):
@@ -609,7 +673,7 @@ def run_review(
     # co-change and key-consumer signals stay on the whole diff (cheap, deterministic).
     fresh_scope = dataclasses.replace(scope, files=fresh_files, incremental=bool(hits))
     if config.mode == "auto":
-        crucial = crucial_paths(config, fresh_paths)
+        crucial = [p for p in crucial_paths(config, fresh_paths) if p not in deep_once]
     if hits:
         notes.append(
             f"reviewed-file cache: {len(hits)} of {len(all_paths)} changed files reviewed "
@@ -633,12 +697,21 @@ def run_review(
         print(f"preflight: estimated {estimate.describe()}", file=sys.stderr)
         notes.append(f"pre-run estimate: {estimate.describe()}")
         threshold = config.confirm_above_usd
-        # A resumed run was already confirmed when it first started.
-        if threshold is not None and estimate.usd > threshold and not (opts.yes or resumed_from):
+        # A resumed run was already confirmed when it first started. The branch limits are
+        # answered only by --over-limit (or a pick at the terminal menu), never by --yes.
+        over_run = (
+            threshold is not None and estimate.usd > threshold
+            and not (opts.yes or resumed_from)
+        )
+        limits = [] if (opts.over_limit or resumed_from) else branch_limits(
+            config, round_no, led, estimate.usd
+        )
+        if over_run or limits:
             options = (*MODES, "auto") if config.mode == "auto" else MODES
             estimates = {m: estimate_for(m) for m in options}
             default = config.mode if config.mode in options else "standard"
-            answer = choose(depth_menu(config, estimates, default, mode_requested == "auto"))
+            header = "".join(f"preflight: {why}\n" for why in limits)
+            answer = choose(header + depth_menu(config, estimates, default, mode_requested == "auto"))
             picked = None if answer is None else parse_choice(answer, default, options=options)
             if picked in options:
                 if picked != config.mode:
@@ -669,12 +742,14 @@ def run_review(
                             )
                     notes.append(f"pre-run estimate ({picked}): {estimate.describe()}")
             else:
-                commands = [rerun_command(opts, "--mode", m, "--yes") for m in options]
+                over = ("--over-limit",) if limits else ()
+                commands = [rerun_command(opts, "--mode", m, "--yes", *over) for m in options]
                 why = "cancelled at the menu" if answer is not None else "no terminal to choose"
-                reason = (
-                    f"{why}; estimated {estimate.describe()}, above "
-                    f"confirm_above_usd ${threshold:g}"
+                cost_part = (
+                    f"estimated {estimate.describe()}, above confirm_above_usd ${threshold:g}"
+                    if over_run else f"estimated {estimate.describe()}"
                 )
+                reason = "; ".join([why, *limits, cost_part])
                 for m in options:
                     if m != config.mode:
                         notes.append(f"--mode {m} estimate: {estimates[m].describe()}")
@@ -689,7 +764,8 @@ def run_review(
                     test_cmd=config.verify_cmd, generated_at=now(), reviewed_paths=[],
                     mode_requested=mode_requested, crucial_paths=crucial,
                     estimate=estimate, rerun_commands=commands, mode_estimates=estimates,
-                    reviewed_earlier=reviewed_earlier,
+                    reviewed_earlier=reviewed_earlier, branch_limits=limits,
+                    deep_once=sorted(deep_once),
                 )
                 # State is untouched: the next run reuses this round number.
                 return run, write_outputs(run, report_paths(root, config.report_dir, basename))
@@ -1330,6 +1406,29 @@ def run_review(
                 reviewed_cache.save()
             except OSError as e:
                 notes.append(f"reviewed-file cache not saved: {e}")
+    # Branch ledger: spend of every run that made model calls, paused ones included (resumed
+    # calls cost nothing, so a resume adds only its new calls). Deep-reviewed paths only
+    # from a clean finish: never paused, no verifier failure, not a packet with a failed lane.
+    led_changed = False
+    if backend.done:
+        led.spent_usd = round(led.spent_usd + cost, 6)
+        led.runs += 1
+        led_changed = True
+    if outcome_name != "paused" and not backend.tripped and not verify_failures:
+        deep_now = {
+            p for p in (reviewed_paths or [])
+            if path_mode.get(p) == "deep" and p not in unclean
+        }
+        deep_now |= {p for p, e in hits.items() if e.get("mode") == "deep"}
+        added = deep_now - set(led.deep_reviewed)
+        if added:
+            led.deep_reviewed = sorted(set(led.deep_reviewed) | added)
+            led_changed = True
+    if led_changed:
+        try:
+            save_ledger(root, ledger)
+        except OSError as e:
+            notes.append(f"branch ledger not saved: {e}")
     degraded = degraded_tools(tool_statuses)
     modes_used = set(batch_modes.values()) or {_concrete_mode(config)}
 
@@ -1385,6 +1484,7 @@ def run_review(
         calls_total=backend.done + backend.reused + backend.skipped,
         resume_command=rerun_command(opts, "--resume"),
         reviewed_earlier=reviewed_earlier, batch_modes=batch_modes,
+        deep_once=sorted(deep_once),
     )
     paths = write_outputs(run, report_paths(root, config.report_dir, basename))
 
@@ -1421,6 +1521,11 @@ def summary_line(run: RunResult, paths: dict[str, Path]) -> str:
     md = _rel(paths["md"])
     if run.reused:
         return f"preflight: diff unchanged; reusing {md}"
+    if run.outcome == "not_started" and run.branch_limits:
+        return (
+            f"preflight: not started: {'; '.join(run.branch_limits)}. A person decides: "
+            f"re-run with --over-limit (and --mode quick|standard|deep --yes) → {md}"
+        )
     if run.outcome == "not_started":
         est = run.estimate
         what = f"estimated {est.describe()}, " if est else ""

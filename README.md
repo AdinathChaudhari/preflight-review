@@ -12,7 +12,7 @@ Social preview: docs/media/hero-glass.jpg (a compressed copy of docs/media/hero.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
-![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-informational)
+![Version 1.5.0](https://img.shields.io/badge/version-1.5.0-informational)
 
 <img src="docs/media/hero-rounded.png" width="720" alt="preflight-review: a paper airplane on a runway of code lines beside a checklist">
 
@@ -134,7 +134,7 @@ preflight: 74 files, 10 batches. Choose depth:
 Choose [3]:
 ```
 
-Enter runs the mode `auto` chose. Where it cannot ask (hook, skill, CI) it does not start; the "not started" report lists the same per-mode estimates and the command for each (`--mode quick|standard|deep --yes`). `--yes` skips the menu. The Run section of each report has a `Cost` line with calls and USD by stage and by model (Haiku, Sonnet, Opus). Cost is notional list price under a Claude subscription, not a charge.
+Enter runs the mode `auto` chose. Where it cannot ask (hook, skill, CI) it does not start; the "not started" report lists the same per-mode estimates and the command for each (`--mode quick|standard|deep --yes`). `--yes` skips the menu. It does not pass the branch limits: past round `max_rounds` (default 3), or when the branch's total spend would pass `branch_confirm_above_usd` (default USD 10), a review needs `--over-limit`, which is a person's call. Fix rounds on crucial files already reviewed deep run at standard depth. The Run section of each report has a `Cost` line with calls and USD by stage and by model (Haiku, Sonnet, Opus). Cost is notional list price under a Claude subscription, not a charge.
 
 The estimate is an order of magnitude, fitted to Opus-era runs and scaled by model price. Measured on 1.1 with the earlier exhaustive defaults (Opus finders, 3 Opus votes): the 30-case seeded eval in deep mode cost $26.94, and a 74-file deep run planned 1214 calls and hit the usage limit; 773 of them were Opus votes on ruff findings. The lean defaults have not been re-measured yet.
 
@@ -160,6 +160,6 @@ It does not run linters, persist findings across rounds, hide pre-existing issue
 
 ## Status and docs
 
-v1.4.0, public, MIT licence ([LICENSE](LICENSE); third-party attributions in [NOTICE](NOTICE)). Changes: [`CHANGELOG.md`](CHANGELOG.md). Full command, config and eval reference: [`docs/reference.md`](docs/reference.md). Design: [`docs/design.md`](docs/design.md). Measurements: [`docs/measurements.md`](docs/measurements.md).
+v1.5.0, public, MIT licence ([LICENSE](LICENSE); third-party attributions in [NOTICE](NOTICE)). Changes: [`CHANGELOG.md`](CHANGELOG.md). Full command, config and eval reference: [`docs/reference.md`](docs/reference.md). Design: [`docs/design.md`](docs/design.md). Measurements: [`docs/measurements.md`](docs/measurements.md).
 
 Built on [Claude Code](https://claude.com/claude-code), [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [ruff](https://github.com/astral-sh/ruff), [ast-grep](https://ast-grep.github.io) and [rank-bm25](https://github.com/dorianbrown/rank_bm25).

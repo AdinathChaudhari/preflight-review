@@ -28,6 +28,41 @@ def _by_path(scope):
     return {f.path: f for f in scope.files}
 
 
+# ------------------------------------------------------------------- line endings
+
+
+def _crlf_repo(tmp_path):
+    repo = _feature(tmp_path)
+    _git(repo, "config", "core.autocrlf", "false")
+    return repo
+
+
+def test_line_ending_only_file_is_listed_not_reviewed(tmp_path):
+    # A file rewritten with CRLF (an editor, or core.autocrlf on Windows) is not a change to
+    # review: before 1.5.0 its every line was packed as removed and added again.
+    repo = _crlf_repo(tmp_path)
+    (repo / "a.py").write_bytes(TEN.replace("\n", "\r\n").encode())
+    s = resolve_scope(repo, "main")
+    assert "a.py" not in _by_path(s)
+    assert s.eol_only == ["a.py"]
+
+
+def test_line_ending_flip_with_a_real_edit_packs_only_the_edit(tmp_path):
+    repo = _crlf_repo(tmp_path)
+    (repo / "a.py").write_bytes(TEN.replace("line5", "LINE5").replace("\n", "\r\n").encode())
+    s = resolve_scope(repo, "main")
+    fc = _by_path(s)["a.py"]
+    assert (fc.added_lines, fc.deleted_lines) == (1, 1)
+    assert s.eol_only == []
+
+
+def test_plain_edit_has_no_eol_only_entry(tmp_path):
+    repo = _crlf_repo(tmp_path)
+    commit(repo, {"a.py": TEN.replace("line5", "LINE5")}, "edit")
+    s = resolve_scope(repo, "main", include_worktree=False)
+    assert "a.py" in _by_path(s) and s.eol_only == []
+
+
 def test_modified_file_hunks_and_texts(tmp_path):
     repo = _feature(tmp_path)
     new = TEN.replace("line5\n", "LINE5\nextra\n")
