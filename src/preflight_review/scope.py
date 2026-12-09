@@ -68,6 +68,9 @@ class Scope:
     # Added files that repeat base content another path in the diff changes or removes. They
     # are not in `files`, so no model stage sees them; the deterministic tools get them back.
     backup_copies: list[FileChange] = field(default_factory=list)
+    # Modified files whose only change is line endings (CRLF <-> LF). Not in `files`: no
+    # stage reviews them; the report lists them.
+    eol_only: list[str] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------- filters
@@ -333,7 +336,26 @@ def resolve_scope(
                 diff_from = since_sha
 
         end = [] if include_worktree else ["HEAD"]
-        raw = _parse_diff(run_git([*_DIFF_FLAGS, "-U3", diff_from, *end], root))
+        # End-of-line whitespace is ignored in the review diff too: a file rewritten with
+        # CRLF would otherwise be packed whole, every line removed and added again.
+        raw = _parse_diff(
+            run_git([*_DIFF_FLAGS, "--ignore-space-at-eol", "-U3", diff_from, *end], root)
+        )
+        # A file whose only change is line endings drops out of that diff (or, on older git,
+        # stays with no hunk). The plain numstat still counts its lines: that tells it apart
+        # from a mode-only change, which has no line counts either way.
+        with_hunks = {r["path"] for r in raw if r["hunks"] or r["binary"] or r["status"] != "M"}
+        numstat = run_git(
+            ["-c", "core.quotePath=false", "diff", "--numstat", "-z", "--no-renames",
+             diff_from, *end],
+            root,
+        )
+        eol_only: list[str] = []
+        for row in numstat.split("\0"):
+            parts = row.split("\t")
+            if len(parts) == 3 and parts[2] not in with_hunks and parts[0] not in ("0", "-"):
+                eol_only.append(parts[2])
+        eol_only.sort()
         hash_raw = _parse_diff(
             run_git([*_DIFF_FLAGS, "--ignore-space-at-eol", "-U0", diff_from, *end], root)
         )
@@ -372,11 +394,15 @@ def resolve_scope(
             old_text=old_text,
         )
 
+    eol_set = set(eol_only)
     for rec in raw:
         if not matches_path_filters(rec["path"], filters):
             filtered_out.append(rec["path"])
             continue
+        if rec["path"] in eol_set:
+            continue
         files.append(build(rec))
+    eol_only = [p for p in eol_only if matches_path_filters(p, filters)]
 
     for rec in hash_raw:
         if not matches_path_filters(rec["path"], filters):
@@ -430,6 +456,7 @@ def resolve_scope(
         diff_from=diff_from,
         incremental=incremental,
         backup_copies=backups,
+        eol_only=eol_only,
     )
 
 

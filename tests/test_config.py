@@ -56,6 +56,18 @@ def test_default_yaml_round_trips():
     assert config_from_dict(yaml.safe_load(DEFAULT_CONFIG_YAML)) == Config()
 
 
+def test_branch_guard_keys_load_and_null():
+    c = Config()
+    assert (c.max_rounds, c.branch_confirm_above_usd, c.auto.deep_once) == (3, 10.0, True)
+    c = config_from_dict({
+        "version": 1, "max_rounds": None, "branch_confirm_above_usd": None,
+        "auto": {"deep_once": False},
+    })
+    assert (c.max_rounds, c.branch_confirm_above_usd, c.auto.deep_once) == (None, None, False)
+    with pytest.raises(ConfigError):
+        config_from_dict({"version": 1, "branch_confirm_above_usd": "lots"})
+
+
 def test_null_caps_and_effort_load():
     c = config_from_dict({
         "budget_usd": None, "verifier": {"cap": None},

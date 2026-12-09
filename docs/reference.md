@@ -13,10 +13,10 @@ Everything the README leaves out: per-repo setup, every command and flag, the re
 
 ```sh
 preflight-review review [--base origin/main] [--full] [--mode auto|quick|standard|deep] \
-  [--json] [--show-pre-existing] [--backend cli|fake] [--committed-only] [--no-walkthrough] [--budget-usd N] [--yes] [--resume]
+  [--json] [--show-pre-existing] [--backend cli|fake] [--committed-only] [--no-walkthrough] [--budget-usd N] [--yes] [--over-limit] [--resume]
 ```
 
-Exit codes: `0` = report written; `1` = incomplete (a lane failed, files were not reviewed, or a budget cap ran out, from `--budget-usd` or `budget_usd`) or not started (the estimate was above `confirm_above_usd` and nobody confirmed), or paused (the Claude usage limit was reached). The report is written in every case.
+Exit codes: `0` = report written; `1` = incomplete (a lane failed, files were not reviewed, or a budget cap ran out, from `--budget-usd` or `budget_usd`) or not started (the estimate was above `confirm_above_usd` and nobody confirmed, or a branch limit tripped without `--over-limit`), or paused (the Claude usage limit was reached). The report is written in every case.
 
 Outcomes (`outcome` in the JSON and the report's Result line): `complete`, `incomplete`, `paused`, `not_started`.
 
@@ -64,6 +64,25 @@ When the estimate is above `confirm_above_usd` ($5 by default) and `--yes` was n
 - Without a terminal (the pre-push hook, the `/preflight` skill, CI), or on cancel, no model is called. The report says the review was not started and lists the estimate for each depth and the exact command for each (`... --mode quick --yes`, `... --mode standard --yes`, `... --mode deep --yes`). The summary line starts with `preflight: not started:` and names each mode's cost and calls, the JSON `outcome` is `not_started`, and the exit code is 1. Branch state is not changed, so the next run keeps the same round number.
 
 Under the threshold only the single estimate line is printed and the run starts. `--yes` skips the menu and runs the resolved mode; `confirm_above_usd: null` turns the menu off.
+
+### Branch limits: `max_rounds`, `branch_confirm_above_usd` and `--over-limit`
+
+Two more checks run at the same point, before any model call. They look at the branch, not the single run:
+
+- **Round limit.** A review past round `max_rounds` (3 by default) on the branch.
+- **Branch spend.** The branch's model spend so far, plus this run's estimate, is above `branch_confirm_above_usd` (USD 10 by default). It applies only once the branch has an earlier run: a large first review is the per-run `confirm_above_usd` question, which `--yes` answers. Spend is the summed `cost_usd` of every run on the branch that made model calls, paused runs included (a `--resume` adds only its new calls). It is kept in `.preflight/ledger.json`, apart from `state.json`, so 1.4.0 and older installs can still read the state file. A damaged ledger counts as empty and never stops a review.
+
+When either check trips, a terminal shows the depth menu with one `preflight:` line per reason above it. Any pick runs the review, so the depth question and the limit question are asked together, once. Without a terminal, the review is not started. The summary line reads `preflight: not started: <reasons>. A person decides: re-run with --over-limit ...`, and every listed command carries `--over-limit`. **`--yes` does not answer these checks.** It only answers the per-run `confirm_above_usd` menu, so an agent loop that always passes `--yes` still stops. `--over-limit` is meant for a person: the `/preflight` skill stops and asks rather than adding it. A run whose diff was already reviewed (same diff, or every file served from the reviewed-file cache) costs nothing and is never stopped. `max_rounds: null` and `branch_confirm_above_usd: null` turn the checks off.
+
+The Run section notes the branch spend before each run (`branch spend before this run: ~USD 7.40 over 3 run(s)`).
+
+### Deep once: fix rounds run at standard depth
+
+Under `mode: auto`, a crucial path that was reviewed cleanly at deep depth on this branch is reviewed at standard depth in later rounds (`auto.deep_once: true`, the default). A fix round on an auth file therefore costs a standard round: fewer finder turns, lower effort, larger packets and no sweep. A crucial path that is new to the branch still goes deep. "Cleanly" means the run was not paused, no verification failed and the file's packet had no failed lane. Otherwise the path is not recorded and goes deep again next round. The earlier deep review still counts as a reviewed-file cache hit for an unchanged file. `--full`, an explicit `--mode`, or `auto.deep_once: false` turns this off. The Run section notes `deep once: N crucial file(s) reviewed deep earlier on this branch run at standard depth`.
+
+### End-of-line-whitespace-only changes
+
+The review diff ignores end-of-line whitespace (`git diff --ignore-space-at-eol`). A file whose only change is at line ends is not reviewed and is not packed. That covers CRLF to LF or the reverse, and also trailing spaces or tabs, for example two trailing spaces that make a Markdown hard break. The Run section lists such a file as `end-of-line whitespace only (CRLF/LF or trailing spaces), not reviewed: N file(s) ...`. Before 1.5.0, such a file (often from `core.autocrlf` or an editor on Windows) was packed whole, every line removed and added again. A file with a real edit and a line-ending flip is packed with only the real edit.
 
 ### Usage limit: PAUSED and `--resume`
 
@@ -125,7 +144,9 @@ Responses are appended to `.preflight/responses.jsonl`. Learnings live in `.pref
 - `backend`: `cli`
 - `budget_usd`: null. No run cap and no per-call `--max-budget-usd`. Set a number (or pass `--budget-usd N`) to opt in: batches stop once the next one would exceed it, and every model call gets a per-call cap derived from it. `--budget-usd` can add a cap but cannot remove one a repo's config sets; set `budget_usd: null` there instead (on the base branch: it takes effect once merged).
 - `call_timeout_s`: 1500. Wall-clock limit for each `claude -p` call. A call that times out fails its lane.
-- `max_rounds`: 3. Advisory only: past this round the report prints a "step back" message. It drops nothing, so it stays.
+- `max_rounds`: 3. Past this round a review is not started without `--over-limit` (at a terminal, a pick at the depth menu runs it), and the report prints a "step back" message. null = no limit. See "Branch limits".
+- `branch_confirm_above_usd`: 10. When the branch's model spend so far plus this run's estimate is above this, ask first (no terminal: not started without `--over-limit`). null = never. See "Branch limits".
+- `auto.deep_once`: true. Under `mode: auto`, a crucial path reviewed cleanly at deep depth on the branch runs at standard depth in later rounds. See "Deep once".
 - `verify_cmd`: null
 - `rules_file`: `.preflight/RULES.md`
 - `guidelines.discover`: true
@@ -306,7 +327,7 @@ Label a golden file: see `eval/golden/README.md`. Run `preflight-review import-c
 - `claude` not logged in: run `claude`, then `/login`. Run `preflight-review doctor` to see which check fails.
 - `ruff`, `ast-grep` or `zizmor` missing: the tool reports "not installed" and the review continues. When the diff had work for it, the report is marked `DEGRADED`. Install with `uv tool install ruff`, `brew install ast-grep` or `uv tool install zizmor`.
 - `gh` missing or no open PR: the report filename uses `PR-<branch-slug>` instead of `PR<##>`.
-- Exit code `1`: the run was incomplete (a lane failed, files were not reviewed, or a budget cap ran out, from `--budget-usd` or `budget_usd`), not started (estimate above `confirm_above_usd`; re-run with `--yes` or a lighter `--mode`), paused (Claude usage limit; run `preflight-review review --resume` after the reset), or an error occurred (one-line message). The report is still written for incomplete, paused and not-started runs. There is no exit code 2.
+- Exit code `1`: the run was incomplete (a lane failed, files were not reviewed, or a budget cap ran out, from `--budget-usd` or `budget_usd`), not started (estimate above `confirm_above_usd`; re-run with `--yes` or a lighter `--mode`; or a branch limit, `max_rounds` or `branch_confirm_above_usd`, which only `--over-limit` passes), paused (Claude usage limit; run `preflight-review review --resume` after the reset), or an error occurred (one-line message). The report is still written for incomplete, paused and not-started runs. There is no exit code 2.
 
 ## Roadmap not built in 1.0
 

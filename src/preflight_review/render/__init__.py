@@ -76,6 +76,10 @@ class RunResult:
     # (path, report basename, round) of files whose exact change was reviewed cleanly in an
     # earlier round under the same prompts and settings; skipped this run.
     reviewed_earlier: list[tuple[str, str, int]] = field(default_factory=list)
+    # Not started by a branch limit (max_rounds, branch_confirm_above_usd): why, one line each.
+    branch_limits: list[str] = field(default_factory=list)
+    # Crucial paths auto ran at standard depth: reviewed deep earlier on this branch.
+    deep_once: list[str] = field(default_factory=list)
     # packet/batch index -> 'quick' | 'standard' | 'deep' (auto mode can mix)
     batch_modes: dict[int, str] = field(default_factory=dict)
 

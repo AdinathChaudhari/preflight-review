@@ -100,7 +100,7 @@ def apply_policy(
         else:
             res.unverified.append(f)
 
-    if round > config.max_rounds:
+    if config.max_rounds is not None and round > config.max_rounds:
         res.round_message = ROUND_MESSAGE.format(n=config.max_rounds)
 
     for i, f in enumerate(res.report + res.unverified, start=1):

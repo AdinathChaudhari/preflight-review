@@ -316,6 +316,18 @@ def _previous_line(sid: str, st: str, info: dict) -> str:
 HEADER_CRUCIAL_CAP = 3  # crucial paths named in the report's Mode line
 
 
+def _no_crucial(run: RunResult) -> str:
+    """Why auto chose standard with no crucial path left: none changed, or deep once moved
+    the changed ones to standard."""
+    if run.deep_once:
+        n = len(run.deep_once)
+        return (
+            f"deep once: {n} crucial file{'s' if n != 1 else ''} reviewed deep earlier on this "
+            f"branch ({', '.join(run.deep_once[:HEADER_CRUCIAL_CAP])})"
+        )
+    return "no crucial paths changed"
+
+
 def mode_line(run: RunResult) -> str:
     """`Mode: deep (auto — crucial paths: a, b)`; an explicit mode reads `(set explicitly)`."""
     mode = run.config.mode
@@ -335,7 +347,7 @@ def mode_line(run: RunResult) -> str:
         total = len(run.batch_modes)
         if len(counts) == 1:
             only = next(iter(counts))
-            why = f"crucial paths: {shown}" if run.crucial_paths else "no crucial paths changed"
+            why = f"crucial paths: {shown}" if run.crucial_paths else _no_crucial(run)
             return f"Mode: auto -> {only} for all {total} packet{'s' if total != 1 else ''} ({why})"
         deep = counts.get("deep", 0)
         rest = ", ".join(f"{m} for {n}" for m, n in counts.items() if m != "deep")
@@ -345,7 +357,7 @@ def mode_line(run: RunResult) -> str:
         return f"Mode: auto -> {', '.join(x for x in (head, rest) if x)}"
     if mode == "auto":  # no packet ran (not started, nothing fresh to review)
         if not run.crucial_paths:
-            return "Mode: auto (no crucial paths changed: standard)"
+            return f"Mode: auto ({_no_crucial(run)}: standard)"
         return f"Mode: auto (deep for packets with crucial paths: {shown}; standard for the rest)"
     if not run.crucial_paths:
         return f"Mode: {mode} (auto — no crucial paths changed)"
@@ -361,6 +373,11 @@ def _not_started(run: RunResult, out: list[str]) -> str:
         "## Not started",
         "",
         (
+            "No model was called and nothing was reviewed. This branch reached a branch "
+            "limit (`max_rounds` or `branch_confirm_above_usd`): another round is a person's "
+            "call. The usual fix is to finish the remaining fixes first and review once. "
+            "`--yes` does not pass a branch limit; only `--over-limit` does."
+        ) if run.branch_limits else (
             "No model was called and nothing was reviewed. A review is never cut short once "
             "it starts, so a run estimated above `confirm_above_usd` asks first, and without "
             "a terminal to ask on it does not start."
@@ -376,6 +393,10 @@ def _not_started(run: RunResult, out: list[str]) -> str:
     out += ["To proceed, run one of:", "", "```sh", *run.rerun_commands, "```", ""]
     out += [
         (
+            "Each command runs the review at that depth past the branch limit. On a terminal "
+            "the depth menu asks instead. `max_rounds: null` or `branch_confirm_above_usd: "
+            "null` in `.preflight/config.yaml` turns a limit off once it is on the base branch."
+        ) if run.branch_limits else (
             "Each command runs the review at that depth without asking. On a terminal the "
             "same choice is offered as a menu. `confirm_above_usd: null` in "
             "`.preflight/config.yaml` turns the menu off once it is on the base branch."

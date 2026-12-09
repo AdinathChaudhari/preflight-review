@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0 — 2026-12-09
+Branch cost guards. One review costs what it should, but a fix loop that re-runs preflight after every small fix can repeat it many times. Before this release, a crucial path (auth, permissions, migrations) went deep on every round, each round could sit just under the per-run `confirm_above_usd` question, and `max_rounds` was advisory only. Rounds added up with nothing to stop them.
+
+- **Round limit.** Past `max_rounds` (3), a review needs the new `--over-limit` flag. At a terminal, the depth menu shows the reason, and one pick answers both questions. `max_rounds: null` turns it off.
+- **Branch spend cap.** With `branch_confirm_above_usd` (USD 10), the branch's spend so far plus this run's estimate above the cap means the same stop. It applies once the branch has an earlier run; a large first review stays the per-run question. Spend is kept in `.preflight/ledger.json`, apart from `state.json`, so 1.4.0 can still read the state file. A damaged ledger counts as empty.
+- **`--yes` does not pass a branch limit.** It only answers the per-run depth menu, which an agent loop tends to pass every time. Eval runs pass `--over-limit` themselves. The pre-push hook still never blocks a push.
+- **Deep once** (`auto.deep_once: true`). Under `mode: auto`, a crucial path that was reviewed cleanly at deep depth on the branch runs at standard depth in later rounds, with no sweep. A new crucial path still goes deep. The earlier deep review still counts as a reviewed-file cache hit. The Mode line and the manifest (`deep_once`) name these files. `--full` or an explicit `--mode` turns it off.
+- **End-of-line whitespace.** The review diff ignores it (`--ignore-space-at-eol`), as the diff hash already did. A file whose only change is a CRLF/LF flip or trailing spaces is listed in the Run notes, not packed whole. Such a file is common with `core.autocrlf` on Windows.
+- **Skill.** At a branch limit the skill prints the reasons and asks; it never adds `--over-limit` itself. Its advice is now to fix everything first, then review once.
+- **Measured** on this change's own branch: round 1 USD 3.62 (a crucial file went deep, with the sweep), round 2 USD 1.81 (deep once: standard, no sweep), round 3 USD 1.19, round 4 stopped by the round limit with no model call.
+- **Tests:** 1212 passed, 2 skipped.
+
 ## 1.4.0 — 2026-12-02
 Checks docs against code, and adds a false-alarm gate. Docs that disagree with the code were the largest group of misses in a review of real pull requests, and no lens asked about docs at all.
 

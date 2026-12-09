@@ -50,6 +50,7 @@ def _review(args: argparse.Namespace) -> int:
         json_stdout=args.json,
         yes=args.yes,
         resume=args.resume,
+        over_limit=args.over_limit,
     )
     run, paths = run_review(opts)
     print(summary_line(run, paths), file=sys.stderr if args.json else sys.stdout)
@@ -277,6 +278,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--yes", action="store_true",
         help="run even when the estimate is above confirm_above_usd (no question asked)",
+    )
+    p.add_argument(
+        "--over-limit", action="store_true",
+        help="run past max_rounds or branch_confirm_above_usd (a person's call: an agent "
+        "should stop and ask instead)",
     )
     p.add_argument(
         "--resume", action="store_true",
