@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from preflight_review.config import Config
@@ -230,8 +232,14 @@ def test_packet_for_routes_each_finding_to_its_packet(env):
     f1.stable_id, f2.stable_id = "s1", "s2"
     f1.start_line, f2.start_line = 1, 2
     b = FakeBackend({"verifier": verdict()})
-    run_verifier([f2, f1], None, cfg, b, scope, VerdictCache(repo), "SYS",
-                 packet_for=lambda f: pb if f is f2 else pa)
+    # One worker: calls then reach the backend in submission order. With more, the two
+    # parallel votes race and B's call can land first (flaky on CI), though
+    # A's were submitted first. Submission order is what the sort decides.
+    serial = dataclasses.replace(cfg, concurrency=1)
+    # f2 (line 2) is in packet A: the earlier line sort puts f1 first, so only the sort by
+    # packet sha can make A's calls come first.
+    run_verifier([f2, f1], None, serial, b, scope, VerdictCache(repo), "SYS",
+                 packet_for=lambda f: pa if f is f2 else pb)
     assert len(b.calls) == 4
     for c in b.calls:
         assert ("PKT-A" in c.system_prompt) != ("PKT-B" in c.system_prompt)
