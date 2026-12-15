@@ -31,7 +31,7 @@ Combine what makes CodeRabbit-style reviews useful with the review discipline of
 
 ## Models per stage
 
-Defaults from `config.py`, all overridable under `models:` in `.preflight/config.yaml`:
+Defaults as first designed for 1.0, all overridable under `models:` in `.preflight/config.yaml`. The current defaults (lean model tiers since 1.1) are listed in `docs/reference.md`, Models per stage, which is the source of truth:
 
 | Stage | Default |
 |---|---|
@@ -42,7 +42,7 @@ Defaults from `config.py`, all overridable under `models:` in `.preflight/config
 | Learnings rerank | haiku |
 | Walkthrough | sonnet |
 
-Other defaults: budget 1.50 USD per run, 3 rounds, concurrency 5.
+Other 1.0 defaults: budget 1.50 USD per run, 3 rounds, concurrency 5. Since 1.1 there is no run budget by default and since 1.2 concurrency is 10; see `docs/reference.md`.
 
 ## Backends
 
